@@ -106,6 +106,8 @@ const { chromium } = require('playwright');
     await desktop.getByRole('button', { name: '清除寶石搜尋' }).click();
     assert.equal(await desktop.locator('#pzSearch').inputValue(), '');
 
+    await desktop.close();
+
     const phone = await open({ width: 390, height: 844 }, true);
     const touch = await phone.context().newCDPSession(phone);
     async function slide(source, dest, cancel = false) {
