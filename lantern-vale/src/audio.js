@@ -69,7 +69,7 @@ export class Audio {
     this.stepBus.gain.value = 1;
     const stepSoft = this.ctx.createBiquadFilter();
     stepSoft.type = 'lowpass';
-    stepSoft.frequency.value = 3200;
+    stepSoft.frequency.value = 1400;
     stepSoft.Q.value = 0.5;
     const limiter = this.ctx.createDynamicsCompressor();
     limiter.threshold.value = -14;
@@ -249,17 +249,17 @@ export class Audio {
   contact(surface, strength = 0.7, hoof = false) {
     if (!this.ctx || this.muted || this.sfxVol <= 0) return;
     const now = this.ctx.currentTime;
-    const minGap = strength > 0.85 ? 0.16 : 0.22;
+    const minGap = strength > 0.85 ? 0.19 : 0.25;
     if (now - (this.last._contact ?? -Infinity) < minGap) return;
     this.last._contact = now;
     const variants = FOOTSTEPS[hoof ? 'hoof' : surface] || FOOTSTEPS.grass;
-    const vol = Math.max(0.06, Math.min(0.26, strength * 0.21));
-    this.playClip(choose(variants), vol, 0.95 + Math.random() * 0.1, null, false, { maxDur: 0.17, soft: true });
+    const vol = Math.max(0.05, Math.min(0.16, strength * 0.14));
+    this.playClip(choose(variants), vol, 0.96 + Math.random() * 0.08, null, false, { maxDur: 0.13, soft: true });
   }
 
   castAccent(theme) {
     const variants = CAST_ACCENTS[theme] || CAST_ACCENTS.arcane;
-    this.playClip(choose(variants), 0.22);
+    this.playClip(choose(variants), 0.20);
   }
 
   sfx(name, strength = 1, pan = null) {
@@ -271,6 +271,7 @@ export class Audio {
     if (interval && now - (last[name] ?? -Infinity) < interval) return;
     last[name] = now;
     const [volume, ...variants] = cue;
-    this.playClip(choose(variants), volume * Math.max(0.01, Math.min(strength, 1.4)), 1, pan, WARNING_CUES.has(name));
+    const isSoftMove = name === 'climb' || name === 'roll' || name === 'jump' || name === 'land' || name === 'sit' || name === 'rustle' || name === 'step' || name === 'sprintStep';
+    this.playClip(choose(variants), volume * Math.max(0.01, Math.min(strength, 1.2)), 1, pan, WARNING_CUES.has(name), isSoftMove ? { maxDur: 0.16, soft: true } : {});
   }
 }

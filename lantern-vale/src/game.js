@@ -3505,7 +3505,7 @@ export class Game {
     p.gliding = false;
     if (p.climbing) {
       p.stamina = Math.max(0, p.stamina - 30 * dt * this.meta.staminaK); p.stamDelay = 0.55; p.y += 4.6 * dt;
-      p.climbT = (p.climbT || 0) + dt; if (p.climbT > 0.22) { p.climbT = 0; this.audio.sfx('climb'); }
+      p.climbT = (p.climbT || 0) + dt; if (p.climbT > 0.36) { p.climbT = 0; this.audio.sfx('climb'); }
       if (p.y >= 7.0 && !this._highClimbRecorded) { this._highClimbRecorded = true; this.trackQuest('high_climb', 1); }
       if (p.y >= Math.max(g, p.climbH) - 0.4) { p.climbing = false; p.air = true; p.vy = 4.8; this.audio.sfx('jump'); p.vel.x *= 3; p.vel.z *= 3; }
       else if (!want || p.stamina <= 0) { p.climbing = false; p.air = true; p.vy = 0; }
