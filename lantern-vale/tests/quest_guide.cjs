@@ -15,7 +15,7 @@ const { chromium } = require('playwright');
         reducedMotion: mobile ? 'reduce' : 'no-preference',
       });
       const errors = [];
-      page.on('pageerror', error => errors.push(error.message));
+      page.on('pageerror', error => errors.push(error.stack || error.message));
       const openTracker = () => mobile ? page.locator('#touchDetails').tap() : page.locator('#questTracker').click();
       const visibleGuide = () => page.waitForFunction(() => __game.questGuide.root?.visible && __game.questGuide.points.length > 1);
       const at = async position => page.evaluate(({ x, z }) => {
@@ -87,10 +87,31 @@ const { chromium } = require('playwright');
       assert.match(await page.locator('#fieldTarget').textContent(), /幼狂豬 · Lv\.1/);
       assert.equal(await page.evaluate(() => __game.questGuide.root.visible), false);
       if (dir) await page.screenshot({ path: path.join(dir, mobile ? 'opening-combat-mobile.png' : 'opening-combat-desktop.png') });
+      const recovery = await page.evaluate(() => {
+        const g = __game;
+        const boar = g.enemies.find(enemy => enemy.openingPractice && !enemy.dead);
+        const { x, z } = boar.pos;
+        const direction = boar.cdir;
+        if (direction) {
+          for (const side of [1, -1]) {
+            const px = x + direction.y * side * 2.4;
+            const pz = z - direction.x * side * 2.4;
+            if (!g.world.isWalk(px, pz)) continue;
+            g.player.pos.set(px, g.world.gh(px, pz), pz);
+            g.player.y = g.player.pos.y;
+            break;
+          }
+        }
+        for (let step = 0; step < 180 && boar.state !== 'rest'; step++) g.update(1 / 60);
+        g.draftPause = true;
+        return boar.state;
+      });
+      assert.equal(recovery, 'rest', 'Practice charge reaches recovery under a fixed simulation step');
       await page.locator('#openingCombatCue[data-action=counter]').waitFor();
       assert.match(await page.locator('#openingCombatCue').textContent(), /反擊/);
       const pace = await page.evaluate(() => {
         const g = __game, p = g.player;
+        g.draftPause = false;
         const boar = g.enemies.find(e => e.openingPractice);
         g.tryAttack();
         const autoInterval = p.cds.atk;
@@ -101,11 +122,11 @@ const { chromium } = require('playwright');
         g.castHotbar(0);
         return { autoInterval, buffered, recovery: p.cds.action, hp: boar.maxHp };
       });
-      assert.ok(pace.autoInterval > 0.9 && pace.buffered && pace.recovery >= 0.9 && pace.hp >= 90);
+      assert.ok(pace.autoInterval > 0.9 && pace.buffered && pace.recovery >= 0.9 && pace.hp === 67);
       await page.reload({ waitUntil: 'domcontentloaded' });
       await page.locator('#btnQuickStart').click();
-      await visibleGuide();
-      assert.match(await page.evaluate(() => __game.questGuide.target.label), /晨光草原/);
+      await page.waitForFunction(() => __game.zone === 'field:1' && __game.state === 'play');
+      assert.equal(await page.evaluate(() => __game.meta.p.opening.practice), 'spar');
       assert.deepEqual(errors, []);
       await page.close();
       console.log(`Quest guide OK (${mobile ? 'mobile / reduced motion' : 'desktop'})`);

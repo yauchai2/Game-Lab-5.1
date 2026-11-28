@@ -2,7 +2,7 @@
 export const WEAPON_CUES = { staff: 'staffSwing', bow: 'bowRelease', blades: 'bladeSwipe', shield: 'shieldBash' };
 
 export const FOOTSTEPS = {
-  grass: ['leaf1', 'leaf2'], stone: ['stone1', 'wood2'], wood: ['wood1', 'wood2'],
+  grass: ['leaf1', 'leaf2'], stone: ['wood1', 'wood2'], wood: ['wood1', 'wood2'],
   sand: ['leaf2', 'mud'], water: ['water2'], ice: ['leaf2', 'wood2'],
   mud: ['mud'], hoof: ['hoof1', 'hoof2'],
 };
@@ -20,13 +20,13 @@ export const SFX = {
   enemyWind: [0.50, 'windCast'], enemyRelease: [0.43, 'swing2'], enemyCast: [0.38, 'magic'],
   enemyDie: [0.18, 'cloth2'], bossDie: [0.56, 'break'], roar: [0.58, 'roar'],
   roll: [0.26, 'cloth1', 'cloth2'], jump: [0.22, 'cloth1', 'swing1'], land: [0.16, 'cloth2', 'wood2'],
-  climb: [0.14, 'wood2', 'cloth2'], glide: [0.20, 'swing2'], updraft: [0.42, 'windCast'],
+  climb: [0.11, 'wood2', 'cloth2'], glide: [0.20, 'swing2'], updraft: [0.42, 'windCast'],
   step: [0.12, 'leaf2', 'wood2'], sprintStep: [0.15, 'leaf2', 'wood2'],
   mountOn: [0.42, 'mount'], mountOff: [0.26, 'cloth1'], sit: [0.18, 'cloth2'],
-  kick: [0.45, 'hit'], splash: [0.36, 'water2'], ferry: [0.42, 'ferry'],
+  kick: [0.24, 'hit'], woodBump: [0.13, 'wood2'], splash: [0.36, 'water2'], ferry: [0.42, 'ferry'],
   rustle: [0.14, 'leaf2'], campfire: [0.34, 'fire2'], wish: [0.45, 'bell'],
   chop: [0.45, 'wood2', 'hit'], mine: [0.42, 'hammer', 'hit2'], forge: [0.58, 'hammer'],
-  gatherReady: [0.32, 'ui'], gatherMiss: [0.40, 'switchOff'], door: [0.53, 'door'],
+  gatherReady: [0.32, 'ui'], gatherMiss: [0.40, 'switchOff'], door: [0.34, 'door'],
   ui: [0.31, 'ui'], hover: [0.18, 'hover'], interact: [0.44, 'interact'], photo: [0.46, 'shutter'],
   chat: [0.35, 'bell'], emote: [0.42, 'click'], warn: [0.48, 'warn'],
   bagRustle: [0.5, 'cloth2'], equip: [0.59, 'equip'], pickup: [0.59, 'coin'],

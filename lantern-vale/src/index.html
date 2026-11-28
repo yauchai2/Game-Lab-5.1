@@ -374,6 +374,25 @@ html,body{image-rendering:pixelated;-webkit-font-smoothing:none;font-smooth:neve
 .acct-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px}
 .acct-head h3{margin:0;font-size:19px;font-weight:900;color:#2b1812}
 .acct-status{background:#f4e6c8;border:2px solid #8a684a;padding:7px 10px;font-size:12.5px;margin-bottom:10px;font-weight:700}
+.acct-save-name{font-size:15px;overflow-wrap:anywhere}
+.acct-save-jobs{display:flex;flex-wrap:wrap;gap:6px;list-style:none;margin:0 0 12px;padding:0}
+.acct-save-jobs[hidden]{display:none}
+.acct-save-jobs li{border:1px solid #ab895f;background:#f5e7c9;padding:4px 7px;font-size:12px}
+.acct-danger-copy{font-size:12px;color:#752f27;margin:0 0 12px;line-height:1.55}
+.acct-delete-error{color:#752f27;font-size:12px;margin-bottom:8px}
+.acct-delete-error:empty{display:none}
+.quest-current{border:2px solid #8b6239;background:var(--ui-paper-readable);box-shadow:3px 3px 0 #ccb084;padding:12px;margin:10px 0 14px;color:#422a1e}
+.quest-current h3{font-size:17px;margin:3px 0 6px;text-align:left}
+.quest-current p{margin:0 0 8px}
+.quest-chapter{font-size:11px;font-weight:bold;color:#715232}
+.quest-goal{display:grid;grid-template-columns:1fr auto;gap:3px 8px;margin:7px 0;font-size:12px}
+.quest-goal .pbar{grid-column:1/-1;width:100%}
+#panelM .quest-tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}
+#panelM .quest-tabs button{width:100%;min-width:0;min-height:44px;padding-inline:4px}
+.quest-reward{display:flex;align-items:center;justify-content:space-between;gap:6px 12px;flex-wrap:wrap;margin-top:11px}
+.quest-reward small{font-weight:bold;color:#634321}
+.quest-chapters summary{cursor:pointer;font-size:12px;margin:10px 0;color:#5c3a21}
+.quest-chapters summary:focus-visible,.acct-btn:focus-visible{outline:2px solid #7e331b;outline-offset:3px}
 .acct-field{margin-bottom:9px}
 .acct-field label{display:block;font-size:12px;font-weight:900;margin-bottom:3px;color:#5a3b2c}
 .acct-field input{width:100%;box-sizing:border-box;padding:7px 10px;font-family:inherit;font-size:14px;background:#fffdf6;color:#2b1812;border:3px solid #3a261c}
@@ -3030,13 +3049,15 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
       <button type="button" id="btnAcctImport" class="acct-btn sub" style="padding:4px 9px;font-size:11.5px">匯入還原</button>
     </div>
   </div>
-    <button type="button" id="btnDelChar" class="btn small" style="background:#b83a3a;color:#fff8e6" title="刪除此欄位角色存檔">🗑️ 刪除目前角色</button>
+    <button type="button" id="btnDelChar" class="btn small" style="background:#b83a3a;color:#fff8e6" title="刪除此欄位的所有職業進度">刪除目前欄位</button>
   </details>
 </div></div>
 <div id="delCharModal" class="hide"><div class="acct-box">
-  <div class="acct-head"><h3>🗑️ 確認刪除角色？</h3><button type="button" id="btnDelCancelTop" class="acct-btn sub" style="padding:3px 9px">✕</button></div>
-  <div class="acct-status" id="delCharInfo">即將刪除角色存檔</div>
-  <p style="font-size:12.5px;color:#6e3a2c;margin:0 0 12px;line-height:1.5">⚠️ 此操作將<b>永久清除</b>該欄位的角色外觀、等級、裝備、技能拼圖、屬性點、圖鑑精通與所有存檔資料，無法復原！</p>
+  <div class="acct-head"><h3>刪除整個角色欄位？</h3><button type="button" id="btnDelCancelTop" class="acct-btn sub" style="padding:3px 9px">✕</button></div>
+  <div class="acct-status acct-save-name" id="delCharInfo"></div>
+  <ul id="delCharJobs" class="acct-save-jobs" aria-label="將刪除的職業"></ul>
+  <p class="acct-danger-copy">這個欄位的所有職業進度、外觀和裝備都會永久刪除。</p>
+  <p id="delCharError" class="acct-delete-error" role="alert"></p>
   <div class="acct-btns">
     <button type="button" id="btnDelCancel" class="acct-btn sub">取消</button>
     <button type="button" id="btnDelConfirm" class="acct-btn danger">確認永久刪除</button>

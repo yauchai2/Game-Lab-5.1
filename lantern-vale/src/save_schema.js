@@ -2,7 +2,8 @@
 // v1 = pre-rebrand saves (no schemaVersion).
 // v2 = Beaconfall: adds lore / flame / story fields with safe defaults.
 // v3 = Phase 2 lamp: flame becomes { v } and litLanterns is back-filled from the already unlocked checkpoints.
-export const SAVE_SCHEMA_VERSION = 3;
+// v4 = combines unused story keystones with the existing dungeon currency.
+export const SAVE_SCHEMA_VERSION = 4;
 
 export const BEACONFALL_DEFAULTS = {
   loreFragments: [],      // collected lore fragment ids (Phase 5)
@@ -26,6 +27,12 @@ const STEPS = {
     for (const [field, list] of Object.entries(cps)) {
       if (!Array.isArray(list)) continue;
       for (const idx of list) { const id = `${field}:${idx}`; if (!p.litLanterns.includes(id)) p.litLanterns.push(id); }
+    }
+  },
+  3(p) {
+    if (Number.isSafeInteger(p.keystones) && p.keystones > 0) {
+      p.keys = (Number.isSafeInteger(p.keys) ? p.keys : 0) + p.keystones;
+      delete p.keystones;
     }
   },
 };

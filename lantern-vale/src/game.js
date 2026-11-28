@@ -45,7 +45,7 @@ import { resolveArtId, itemIconUrl } from './itemdb.js';
 import { makeItem, itemLines, itemScore, RARITY, SLOTS, rollBoons, BOONS, tierInfo, corruptItem, canEquipItem, itemReqLevel } from './loot.js';
 import { activeMountDef, buildMountMesh } from './mounts.js';
 import { rollSoulDrop, activeSouls, soulTier, isMeleeWeapon } from './souls.js';
-import { recordQuestProgress } from './quests.js';
+import { goalProgress, recordQuestProgress } from './quests.js';
 import { ActionStateMachine, ACTION_STATES, computeOutgoingDamage, computeIncomingDamage } from './combat_core.js';
 import { resolveHitJuice, DirectionalShake, computeKnockbackVelocity, stepKnockback } from './game_feel.js';
 import { ensureAtlas, computeAtlasSummary } from './atlas.js';
@@ -313,7 +313,7 @@ export class Game {
         if (k === ' ') {
           const now = performance.now(), dbl = this.lastSpace > 0 && now - this.lastSpace < 280; this.lastSpace = now;
           if (this.player.air || this.player.climbing) this.tryJump();          // 空中/攀爬：維持原本行為（按住滑翔）
-          else if (dbl) { this.lastSpace = 0; this.player.roll = 0; this.tryJump(); } // 連按兩下：取消翻滾、跳起（按住第二下＝滑翔）
+          else if (dbl) { this.lastSpace = 0; this.player.roll = 0; this.player.fsm?.reset(); this.tryJump(); } // 連按兩下：取消翻滾、跳起（按住第二下＝滑翔）
           else this.tryRoll();                                                  // 單擊：翻滾
         }
         if (this.ambushTrial) {
@@ -580,29 +580,35 @@ export class Game {
   // ---------------- run / rooms & MMORPG persistent zones ----------------
   saveLogoutLocation() {
     if (!this.meta?.p || !this.player?.pos || this.state === 'title' || this.ambushTrial) return;
-    const zone = this.field ? 'field' : (this.depth === -2 ? 'harbor' : (this.depth === -1 ? 'town' : (this.lastTown === -2 ? 'harbor' : 'town')));
-    const inTempDungeon = !this.field && this.depth >= 0;
-    this.meta.p.lastLocation = {
+    const temporary = !this.field && (this.depth >= 0 || this.sailing || this.raid);
+    const zone = this.field ? 'field' : (temporary ? this.lastTown : this.depth) === -2 ? 'harbor' : 'town';
+    const exterior = this.interior ? this.savedTown?.pos : this.player.pos;
+    this.meta.saveLocation({
       zone,
       field: zone === 'field' ? this.field : 0,
-      x: inTempDungeon ? 0 : +this.player.pos.x.toFixed(2),
-      z: inTempDungeon ? 0 : +this.player.pos.z.toFixed(2),
-      facing: +(this.player.facing || 0).toFixed(2),
-      savedAt: Date.now(),
-    };
-    if (this.field) this.saveFieldState();
-    this.meta.save();
+      ...(temporary || !exterior ? {} : {
+        x: Number(exterior.x.toFixed(2)),
+        z: Number(exterior.z.toFixed(2)),
+        facing: Number((this.interior ? this.savedTown.facing : this.player.facing).toFixed(2)),
+      }),
+    });
   }
   restoreLastLocation() {
     const loc = this.meta?.p?.lastLocation;
-    if (!loc || !loc.zone) { this.enterTown(); return; }
-    if (loc.zone === 'field' && loc.field >= 1) this.enterField(loc.field);
-    else if (loc.zone === 'harbor') this.enterHarbor();
+    if (loc?.zone === 'field' && Number.isInteger(loc.field) && FIELDS[loc.field]) {
+      this.scene.remove(this.player.m.root);
+      this.player = this.makePlayer();
+      this.recalc();
+      this.player.hp = this.player.stats.maxHp;
+      this.player.mana = this.player.stats.mana;
+      this.enterField(loc.field);
+    } else if (loc?.zone === 'harbor') this.enterHarbor();
     else this.enterTown();
-    if (Number.isFinite(loc.x) && Number.isFinite(loc.z) && this.world?.isLand?.(loc.x, loc.z)) {
+    if (Number.isFinite(loc?.x) && Number.isFinite(loc?.z) && this.world.isWalk(loc.x, loc.z)) {
       const y = this.world.gh(loc.x, loc.z);
       this.player.pos.set(loc.x, y, loc.z);
       this.player.y = y;
+      this.player.lastLow.copy(this.player.pos);
       if (Number.isFinite(loc.facing)) this.player.facing = loc.facing;
     }
   }
@@ -615,7 +621,8 @@ export class Game {
         elite: !!e.elite, spawnIndex: e.spawnIndex, level: e.level, legendary: !!e.legendary,
       })),
       respawns: (this.respawns || []).map(r => ({ ...r })),
-      drops: this.drops.filter(d => d.kind === 'item').map(d => ({ x: d.g.position.x, z: d.g.position.z, item: d.item })),
+      drops: this.drops.filter(d => d.kind === 'item' && !d.taken && d.g?.position)
+        .map(d => ({ x: d.g.position.x, z: d.g.position.z, item: d.item })),
       campfires: (this.campfires || []).map(c => ({ x: c.x, y: c.y, z: c.z })),
       hiddenSpots: (this.spots || []).map((s, i) => !s.expeditionId && s.mesh?.visible === false ? i : -1).filter(i => i >= 0),
       playerPos: { x: this.player.pos.x, z: this.player.pos.z },
@@ -664,7 +671,7 @@ export class Game {
     this.ensurePlayAssets();
     if (this.waypoint?.id === id) this.waypoint = null;
     if (this.field && this.field !== id) this.saveFieldState();
-    if (!this.field && this.depth >= 0 && !this.runEnded) this.bankRun(1);
+    if (this.state === 'play' && !this.field && this.depth >= 0 && this.runStart && !this.runEnded) this.bankRun(1);
     this.worldEvent = null; this.towerFloor = 0; this.field = id; this.originField = id; this.state = 'play';
     this.exitCooldown = 1.6;
     const restored = this.zoneStates.has(id);
@@ -1113,7 +1120,7 @@ export class Game {
     if (this.autopilot?.wispMesh) { this.scene.remove(this.autopilot.wispMesh); this.autopilot.wispMesh = null; }
     this.camYaw = 0.62;
     const dropObj = (obj) => { if (obj) { this.scene.remove(obj); disposeObj3D(obj); } };
-    if (this.interior) { dropObj(this.interior.group); this.interior = null; }
+    if (this.interior) { dropObj(this.interior.group); this.interior = null; this.savedTown = null; }
     if (this.sailing?.boat) { dropObj(this.sailing.boat); } this.sailing = null; this.recallT = 0;
     if (this.world?.group) this.world.group.visible = true;
     for (const cf of this.campfires || []) { dropObj(cf.grp); } this.campfires = [];
@@ -2040,7 +2047,6 @@ export class Game {
     const inc = computeIncomingDamage({
       rawDmg: dmg,
       iframes: p.iframes,
-      invulnerable: !!p.fsm?.invulnerable,
       moreTakenMults: [shockMul, dangerMul, this.meta.has('fragile') ? 1.35 : 1],
       armor: (p.stats.armor || 0) + (p.wickFx?.armor || 0),
       elemResPct: elemRes,
@@ -2389,7 +2395,6 @@ export class Game {
     const p = this.player;
     if (p.cds.atk > 0 || p.cds.action > 0 || p.roll > 0) {
       if (p.inputBuf?.kind !== 'roll') p.inputBuf = { kind: 'attack', t: 0.12 };
-      p.fsm?.bufferInput(ACTION_STATES.ATTACK);
       return;
     }
     const comboSpd = Math.min(18, (this.combo?.count || 0) * 1.2);
@@ -2399,6 +2404,7 @@ export class Game {
     const aps = pace.attacksPerSecond * (1 + effSpd / 100);
     p.cds.atk = 1 / aps;
     p.cds.action = pace.recovery * 0.55;
+    p.fsm?.startAction(ACTION_STATES.ATTACK);
     this.ambushTrial?.event('attack');
     const dir = this.aimDir(); p.facing = Math.atan2(dir.x, dir.y);
     const growthRank = this.attackGrowthRank();
@@ -2778,7 +2784,7 @@ export class Game {
     const p = this.player, dir = this.aimDir();
     p.facing = Math.atan2(dir.x, dir.y);
     if (!isTrigger) {
-      p.fsm?.transition(ACTION_STATES.SKILL);
+      p.fsm?.startAction(ACTION_STATES.SKILL);
       p.combatT = 5.0;
       p.heroRig?.play('skill', { once: true, force: true, speed: 1.15 * this.combatPace().animation });
       if ((this.character?.job ?? 0) !== 4) this.gainClassRes(this.character?.job === 0 ? 22 : this.character?.job === 2 ? 34 : 1);
@@ -3277,7 +3283,7 @@ export class Game {
     }
     if (!this.ambushTrial) { p.stamina = Math.max(0, p.stamina - 18 * this.meta.staminaK); p.stamDelay = 0.55; }
     if (p.inputBuf?.kind === 'roll') p.inputBuf = null;
-    p.fsm?.transition(ACTION_STATES.ROLL);
+    p.fsm?.startAction(ACTION_STATES.ROLL);
     this.audio.sfx('roll');
     this.vfx?.spawnTwirlDash(p.pos.x, p.y, p.pos.z, 'wind');
     const mv = this.moveInput();
@@ -3533,7 +3539,7 @@ export class Game {
     if (p.climbing) {
       p.stamina = Math.max(0, p.stamina - 30 * dt * this.meta.staminaK); p.stamDelay = 0.55; p.y += 4.6 * dt;
       p.climbT = (p.climbT || 0) + dt; if (p.climbT > 0.36) { p.climbT = 0; this.audio.sfx('climb'); }
-      if (p.y >= 7.0 && !this._highClimbRecorded) { this._highClimbRecorded = true; this.trackQuest('high_climb', 1); }
+      if (p.y >= 7.0 && !goalProgress(this.meta.p, 'high_climb')) this.trackQuest('high_climb', 1);
       if (p.y >= Math.max(g, p.climbH) - 0.4) { p.climbing = false; p.air = true; p.vy = 4.8; this.audio.sfx('jump'); p.vel.x *= 3; p.vel.z *= 3; }
       else if (!want || p.stamina <= 0) { p.climbing = false; p.air = true; p.vy = 0; }
     } else if (!p.air) {
@@ -3541,7 +3547,7 @@ export class Game {
       else if (p.y - g > 0.85) { p.air = true; p.vy = 0; }
       else p.y = g;
       if (p.y < g) p.y = g - (g - p.y) * 0.5;
-      if (p.y >= 7.0 && !this._highClimbRecorded) { this._highClimbRecorded = true; this.trackQuest('high_climb', 1); }
+      if (p.y >= 7.0 && !goalProgress(this.meta.p, 'high_climb')) this.trackQuest('high_climb', 1);
       if (!p.sprinting && (p.stamDelay || 0) <= 0) p.stamina = Math.min(maxStam, p.stamina + (this.interior ? 55 : 26) * dt);
       if (W.isLand(p.pos.x, p.pos.z)) p.lastLow.set(p.pos.x, p.y, p.pos.z);
     }
@@ -3991,7 +3997,7 @@ export class Game {
   enterInterior(kind) {
     this.mapPin = null;
     this.audio.sfx('door');
-    this.savedTown = { pos: this.player.pos.clone(), spots: this.spots, simCount: getSimConfig(this).count };
+    this.savedTown = { pos: this.player.pos.clone(), facing: this.player.facing, spots: this.spots, simCount: getSimConfig(this).count };
     if (this.world.group) this.world.group.visible = false;
     if (this.townGroup) this.townGroup.visible = false;
     for (const x of this.exits) x.g.visible = false;
@@ -6061,7 +6067,10 @@ export class Game {
         const power = p.swingT > 0 ? 9.5 : Math.max(4.5, Math.hypot(p.vel.x, p.vel.z) * 1.45);
         pp.vx = (dx / d) * power; pp.vz = (dz / d) * power;
         pp.vy = Math.max(pp.vy, pp.kind === 'ball' ? 4.4 : 2.2);
-        if (!pp.kickCd || this.time > pp.kickCd) { pp.kickCd = this.time + 0.22; this.audio.sfx('kick'); }
+        if (!pp.kickCd || this.time > pp.kickCd) {
+          pp.kickCd = this.time + 0.45;
+          this.audio.sfx(pp.kind === 'barrel' ? 'woodBump' : 'kick');
+        }
       }
       pp.vy -= 18 * dt;
       pp.x += pp.vx * dt; pp.z += pp.vz * dt; pp.y += pp.vy * dt;

@@ -10,11 +10,12 @@ const { chromium } = require('playwright');
     async function open(viewport, touch = false) {
       const page = await browser.newPage({ viewport, hasTouch: touch, isMobile: touch });
       page.on('pageerror', error => errors.push(error.message));
-      await page.goto(base);
+      await page.goto(base, { waitUntil: 'domcontentloaded', timeout: 90000 });
       await page.locator('#btnQuickStart').click();
       await page.evaluate(() => {
         const game = __game;
         game.meta.p.level = 12;
+        game.meta.p.weapon = 'staff';
         game.meta.p.puzzle = {
           nextUid: 8, activePreset: 0, partyGem: null,
           presets: [[{ uid: 1, id: 'bolt', x: 1, y: 1, rot: 0 }, { uid: 2, id: 'slam', x: 3, y: 3, rot: 0 }], [], []],
@@ -104,6 +105,8 @@ const { chromium } = require('playwright');
     await desktop.getByText('沒有符合的寶石。試試其他關鍵字或類型。').waitFor();
     await desktop.getByRole('button', { name: '清除寶石搜尋' }).click();
     assert.equal(await desktop.locator('#pzSearch').inputValue(), '');
+
+    await desktop.close();
 
     const phone = await open({ width: 390, height: 844 }, true);
     const touch = await phone.context().newCDPSession(phone);

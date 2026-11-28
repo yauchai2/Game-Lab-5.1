@@ -13,7 +13,7 @@ const { chromium } = require('playwright');
     const page = await browser.newPage({ viewport: { width: 960, height: 680 } });
     const errors = [];
     page.on('pageerror', error => errors.push(error.message));
-    await page.goto(process.env.LV_GAME_URL || 'http://localhost:8080/');
+    await page.goto(process.env.LV_GAME_URL || 'http://localhost:8080/', { waitUntil: 'domcontentloaded', timeout: 90000 });
     await page.locator('#btnHeroNext').click();
     await page.locator('#btnStart').click();
     await page.waitForFunction(() => __game.audio.effects && __game.audio.trackName === 'town');

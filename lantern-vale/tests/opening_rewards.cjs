@@ -49,6 +49,7 @@ const { chromium } = require('playwright');
 
     await first.evaluate(() => {
       __game.meta.p = __game.meta.load();
+      __game.meta.p.level = Math.max(3, __game.meta.p.level);
       __game.meta.p.opening.badge = 'ready';
       __game.meta.save();
       __game.ui.openPanel('workshop');
