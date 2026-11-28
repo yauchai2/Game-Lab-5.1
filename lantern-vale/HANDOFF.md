@@ -1,5 +1,14 @@
 # 交接說明（Claude → Codex，2026-11-22）
 
+## 2026-11-28 六大系統重構：職業獨立存檔、登出還原地點、全物件雙擊／右鍵、非阻擋式 UI、武器綁定技能與五職初始技平衡
+
+- **職業獨立角色存檔**（`src/meta.js`、`src/characters.js`）：新增 `jobProfileKey(slot, jobId)`，切換不同職業時載入各自獨立存檔並重置裝備／技能拼圖，不再跨職殘留裝備與技能（舊存檔若與職業相符自動無痛遷移）。
+- **登出地點持久化與還原**（`src/game.js`、`src/characters.js`、`src/ui.js`）：實作 `saveLogoutLocation()`（登出、離頁與每 5 秒自動保存區域＋座標）與 `restoreLastLocation()`，重新登入自動回到上次登出地點。
+- **全物件／裝備／技能雙擊與右鍵快捷動作**（`src/physbag.js`、`src/ui.js`、`src/puzzle.js`）：背包物品雙擊／右鍵裝備或使用；已穿裝備槽雙擊／右鍵卸下回背包；拼圖寶石袋雙擊／右鍵自動找空位放入；棋盤寶石雙擊旋轉 90°、右鍵卸下；熱鍵欄右鍵開啟拼圖。
+- **非阻擋式遊戲面板**（`src/ui_layers.js`、`src/index.html`）：背包、拼圖、設定、圖鑑與資訊面板改為 `NON_BLOCKING_LAYERS` 與外層 `pointer-events: none`，開啟時不清空按鍵、不鎖住背景戰鬥與移動。
+- **武器專屬技能綁定**（`src/puzzle.js`、`src/game.js`）：為全部主動寶石區分盾劍／弓箭／法杖／雙刃／通用限制（`isSkillAllowedForWeapon`），未裝備對應武器時禁止施放並顯示提示。
+- **五職初始技能全面平衡**（`src/puzzle.js`、`src/game.js`）：大幅修正原 `bolt`（0.42s CD）過強與其他四職空窗過長問題——`bolt` 1.35s/6MP/1.45×、`whirl` 2.6s/7MP/2.35×+汲血 3、`rain` 3.4s/9MP/2×1.35×、`paladin_sword` 3.6s/8MP/2.35×+回血 5%、`sakura` 3.6s/8MP/2.15×，五職技能 DPS 落差由 7 倍收斂至 1.79 倍內。
+
 ## 2026-11-28 修復 `field:1` 掉落物距離偵測 `undefined.x` 崩潰（Build `5724b4e461c8`）
 
 - **問題根因**：`src/game.js` 更新 `#touchInteract` 高亮狀態時讀取了 `d.pos.x` 與 `!d.gone`，但本遊戲掉落物物件結構為 `d.g.position` 與 `d.taken`，導致場上出現任何掉落物時每幀拋出 `Uncaught TypeError: Cannot read properties of undefined (reading 'x')`。

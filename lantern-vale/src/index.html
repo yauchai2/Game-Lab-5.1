@@ -2088,6 +2088,14 @@ html,body{overscroll-behavior:none}
   .pz-tools{position:sticky;bottom:0;z-index:6;padding:6px 0}
   .pz-tools button{min-height:48px!important}
 }
+
+/* ===== 非阻擋式遊戲面板：開啟背包／拼圖／設定／資訊面板時不鎖背景戰鬥與點擊 ===== */
+:is(#inv,#puzzleM,#panelM,#settings,#codexModal,#simRosterModal,#simInspectModal){
+  pointer-events:none!important;background:transparent!important;backdrop-filter:none!important;
+}
+:is(#inv,#puzzleM,#panelM,#settings,#codexModal,#simRosterModal,#simInspectModal) > .panel{
+  pointer-events:auto!important;
+}
 /* ===== Loading UI/UX（星燈啟動遮罩、柔順過場、非同步微光指示器） ===== */
 #bootSplash{position:fixed;inset:0;z-index:999;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;background:#1a1426;color:#fff6e2;transition:opacity .26s ease;pointer-events:auto}
 #bootSplash.out{opacity:0;pointer-events:none}

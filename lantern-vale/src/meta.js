@@ -28,16 +28,34 @@ function seeded(seed) { let s = [...seed].reduce((h, c) => (h * 33 + c.charCodeA
 
 export const DEFAULT_PROFILE = { ...progressDefaults, ...structuredClone(BEACONFALL_DEFAULTS), schemaVersion: SAVE_SCHEMA_VERSION, shards: 20, feathers: 0, shells: 0, heirloom: null, mods: [], quests: null, best: { depth: 0, wins: 0 }, kills: 0, runs: 0 };
 
+export function jobProfileKey(slot = 0, jobId = null) {
+  const base = slotKeys(slot).profileKey;
+  return Number.isInteger(jobId) ? `${base}_job_${jobId}` : base;
+}
+
 export class Meta {
-  constructor(slot = 0, temporary = false) {
-    this.key = temporary ? null : slotKeys(slot).profileKey;
+  constructor(slot = 0, temporary = false, jobId = null) {
+    this.slot = slot;
+    this.jobId = Number.isInteger(jobId) ? jobId : null;
+    this.baseKey = temporary ? null : slotKeys(slot).profileKey;
+    this.key = temporary ? null : jobProfileKey(slot, this.jobId);
     this.p = temporary ? structuredClone(DEFAULT_PROFILE) : this.load();
     this.runShards = 0;
     this.rollQuests();
   }
   load() {
     try {
-      const rawStr = localStorage.getItem(this.key) || '{}';
+      let rawStr = localStorage.getItem(this.key);
+      // 單次平滑遷移：若該職業專屬存檔尚未建立，且舊槽位存檔正好屬於此職業則承接，否則開新角色
+      if (!rawStr && this.jobId !== null && this.baseKey) {
+        const legacyStr = localStorage.getItem(this.baseKey);
+        if (legacyStr) {
+          const legacy = JSON.parse(legacyStr);
+          const legacyJob = Number.isInteger(legacy?.activeJob) ? legacy.activeJob : legacy?.puzzle?.initializedClass;
+          if (legacyJob === this.jobId) rawStr = legacyStr;
+        }
+      }
+      rawStr = rawStr || '{}';
       const { profile, migrated, from } = migrateProfile(JSON.parse(rawStr));
       if (migrated && rawStr !== '{}') { try { localStorage.setItem(this.key + '.bak_v' + from, rawStr); } catch (e) { /* ignore */ } }
       return { ...structuredClone(DEFAULT_PROFILE), ...profile };

@@ -200,6 +200,10 @@ export class Game {
     this.keys = {}; this.mouse = { x: 0, y: 0, l: false, r: false }; this.aim = new V3();
     this.ray = new THREE.Raycaster(); this.plane = new THREE.Plane(new V3(0, 1, 0), 0);
     this.state = 'title'; this.time = 0; this.shake = 0; this.hitstop = 0; this.hurtFlash = 0; this.fade = 0;
+    if (typeof window !== 'undefined') {
+      window.addEventListener('beforeunload', () => this.saveLogoutLocation?.());
+      window.addEventListener('pagehide', () => this.saveLogoutLocation?.());
+    }
     this.camPos = new V3(0, 20, 14);
     this.flowTimer = 0;
     this.net = new Net(); this.dungeon = new DungeonLobby(this); this.remotes = new Map(); this.townGroup = null; this.party = ''; this.bots = [];
@@ -417,7 +421,7 @@ export class Game {
       p.m.root.add(p.m.pilotoAura);
     }
     const pz = ensurePuzzle(profile, cls.id);
-    p.hotbar = computeBoard(pz.presets[pz.activePreset] || [], pz.partyGem?.id || null);
+    p.hotbar = computeBoard(pz.presets[pz.activePreset] || [], pz.partyGem?.id || null, profile.weapon);
     showWeapon(p.m, profile.weapon);
     applyCosmetics(p.m, profile.cosmetics);
     this.applyCharacterLook();
@@ -548,6 +552,34 @@ export class Game {
   has(id) { return this.player.boons.includes(id); }
 
   // ---------------- run / rooms & MMORPG persistent zones ----------------
+  saveLogoutLocation() {
+    if (!this.meta?.p || !this.player?.pos || this.state === 'title' || this.ambushTrial) return;
+    const zone = this.field ? 'field' : (this.depth === -2 ? 'harbor' : (this.depth === -1 ? 'town' : (this.lastTown === -2 ? 'harbor' : 'town')));
+    const inTempDungeon = !this.field && this.depth >= 0;
+    this.meta.p.lastLocation = {
+      zone,
+      field: zone === 'field' ? this.field : 0,
+      x: inTempDungeon ? 0 : +this.player.pos.x.toFixed(2),
+      z: inTempDungeon ? 0 : +this.player.pos.z.toFixed(2),
+      facing: +(this.player.facing || 0).toFixed(2),
+      savedAt: Date.now(),
+    };
+    if (this.field) this.saveFieldState();
+    this.meta.save();
+  }
+  restoreLastLocation() {
+    const loc = this.meta?.p?.lastLocation;
+    if (!loc || !loc.zone) { this.enterTown(); return; }
+    if (loc.zone === 'field' && loc.field >= 1) this.enterField(loc.field);
+    else if (loc.zone === 'harbor') this.enterHarbor();
+    else this.enterTown();
+    if (Number.isFinite(loc.x) && Number.isFinite(loc.z) && this.world?.isLand?.(loc.x, loc.z)) {
+      const y = this.world.gh(loc.x, loc.z);
+      this.player.pos.set(loc.x, y, loc.z);
+      this.player.y = y;
+      if (Number.isFinite(loc.facing)) this.player.facing = loc.facing;
+    }
+  }
   saveFieldState() {
     if (!this.field || this.state === 'title') return;
     this.zoneStates.set(this.field, {
@@ -2216,6 +2248,11 @@ export class Game {
       return;
     }
     const { def, mod } = sk;
+    if (mod.weaponAllowed === false) {
+      this.audio.sfx('ui');
+      this.ui.toast(`🔒「${def.name}」僅限裝備【${mod.reqWeaponLabel || '對應武器'}】時施放！`, '#ff9a8a');
+      return;
+    }
     const manaCost = Math.round((def.mana || 0) * (mod.bluefire ? 0.75 : 1));
     if (manaCost && p.mana < manaCost) {
       if (!this._noManaT || this.time - this._noManaT > 1) { this.ui.toast('法力不足', '#7fb2ff'); this.ui.status?.noMana(); this._noManaT = this.time; }
@@ -2279,7 +2316,7 @@ export class Game {
       for (let i = 0; i < n; i++) {
         const a = (i - (n - 1) / 2) * spread, d = dir.clone().rotateAround(new V2(), a);
         if (i < 3) this.vfx?.spawnMagicMissile(p.pos.x, p.y, p.pos.z, d.x, d.y, vfxTh || 'fire');
-        this.fireProj(p.pos, d, { speed: 17, mult: 1.35 * dmgMul * mpScale, fire: true, color: 0xffb347, size: 0.18, chain: (this.has('chain') ? 1 : 0) + mod.chain, split: !!(mod.split || p.specials.has('splitBolt')), orbit: !!mod.orbit, slow, leech, ...trigOpts });
+        this.fireProj(p.pos, d, { speed: 17, mult: 1.45 * dmgMul * mpScale, fire: true, color: 0xffb347, size: 0.18, chain: (this.has('chain') ? 1 : 0) + mod.chain, split: !!(mod.split || p.specials.has('splitBolt')), orbit: !!mod.orbit, slow, leech, ...trigOpts });
       }
       p.swing = 1; p.swingT = 0.15;
     } else if (id === 'slam') {
@@ -2307,7 +2344,7 @@ export class Game {
       this.vfx?.spawnSummon('arrows_rain', tx, this.world.gh(tx, tz), tz, dir.x, dir.y, { theme: vfxTh || 'wind' });
       for (let w = 0; w < waves; w++) {
         this.addDecal('circle', tx + (Math.random() - 0.5) * 1.4, tz + (Math.random() - 0.5) * 1.4, R, mod.fire ? 0xff9a4a : 0x6cb8ff, 0.45 + w * 0.28, null, () => {
-          this.shockRing(tx, tz, R, this.rollDamage(1.3 * dmgMul, mod.fire), mod.fire ? 0xffa850 : 0x8cd0ff, 0, { slow, leech, ...trigOpts });
+          this.shockRing(tx, tz, R, this.rollDamage(1.35 * dmgMul, mod.fire), mod.fire ? 0xffa850 : 0x8cd0ff, 0, { slow, leech, ...trigOpts });
           this.fx.burst(tx, 1.5, tz, 14, { c: [0xfff4d0, 0x6cb8ff], s: 0.12, speed: 4, up: -2, life: 0.45 });
         });
       }
@@ -2332,7 +2369,7 @@ export class Game {
       this.audio.sfx('swing');
       const R = 3.1 * areaMul;
       this.vfx?.spawnDecal('anime_shock', p.pos.x, p.y, p.pos.z, { theme: vfxTh || 'fire', scaleStart: 1.4, scaleEnd: R * 2.1, dur: 0.45, spinY: 6.0 });
-      this.shockRing(p.pos.x, p.pos.z, R, this.rollDamage(1.9 * dmgMul, mod.fire), mod.fire ? 0xff7a50 : 0xff8ab0, 0, { slow, leech, ...trigOpts });
+      this.shockRing(p.pos.x, p.pos.z, R, this.rollDamage(2.35 * dmgMul, mod.fire), mod.fire ? 0xff7a50 : 0xff8ab0, 0, { slow, leech: leech + 3, ...trigOpts });
       this.makeSlash(p.pos, dir, R); this.makeSlash(p.pos, dir.clone().negate(), R);
       p.swing = 1; p.swingT = 0.25;
     } else if (id === 'mark') {
@@ -2403,7 +2440,7 @@ export class Game {
       this.audio.sfx('nova');
       const R = 4.4 * areaMul;
       this.vfx?.spawnSummon('lotus_burst', p.pos.x, p.y, p.pos.z, dir.x, dir.y, { theme: vfxTh || 'lotus' });
-      this.shockRing(p.pos.x, p.pos.z, R, this.rollDamage(1.85 * dmgMul, mod.fire), 0xffa6c9, 0.25, { slow: Math.max(slow, 1.5), leech: leech + 3, ...trigOpts });
+      this.shockRing(p.pos.x, p.pos.z, R, this.rollDamage(2.15 * dmgMul, mod.fire), 0xffa6c9, 0.25, { slow: Math.max(slow, 1.5), leech: leech + 3, ...trigOpts });
       pullVortex(p.pos.x, p.pos.z, R);
       this.spawnGroundZone('sakura', p.pos.x, p.pos.z, R * 0.95, 5.2, 0.52 * dmgMul, { color: 0xffa6c9, healPlayer: true, slow: 1.2 });
       this.fx.burst(p.pos.x, p.y + 1.0, p.pos.z, 28, { c: [0xffa6c9, 0xffd6e7, 0xffffff], s: 0.12, speed: 6, up: 4, life: 0.85 });
@@ -2446,7 +2483,8 @@ export class Game {
       this.audio.sfx('slam');
       const tx = this.aim.x, tz = this.aim.z, R = 3.8 * areaMul;
       this.vfx?.spawnSummon('paladin_sword', tx, this.world.gh(tx, tz), tz, dir.x, dir.y, { theme: vfxTh || 'holy' });
-      this.shockRing(tx, tz, R, this.rollDamage(2.4 * dmgMul, mod.fire), 0xffe07a, 1.2, { slow, leech, ...trigOpts });
+      this.shockRing(tx, tz, R, this.rollDamage(2.35 * dmgMul, mod.fire), 0xffe07a, 1.2, { slow, leech, ...trigOpts });
+      this.heal(Math.max(4, Math.round(p.stats.maxHp * 0.05)), true);
       pullVortex(tx, tz, R);
       this.shake = Math.max(this.shake, 0.48); p.swing = 1; p.swingT = 0.26;
     } else if (id === 'fire_whale') {
@@ -3888,6 +3926,8 @@ export class Game {
     }
     this.updatePickups(dt);
     if (this.state === 'play') {
+      this._locSaveT = (this._locSaveT || 0) + dt;
+      if (this._locSaveT >= 5) { this._locSaveT = 0; this.saveLogoutLocation(); }
       this.ui.spotHint(this);
       if (this.touchInteract) {
         const eh = document.getElementById('exitHint'), sh = document.getElementById('spotHint');

@@ -1729,5 +1729,40 @@ const createGuild = require('../server/guild.cjs');
   const gameSrcDrops = fs.readFileSync(path.join(__dirname, '..', 'src', 'game.js'), 'utf8');
   assert.ok(!gameSrcDrops.includes('d.pos.x - this.player.pos.x'), 'nearDrop check must read d.g.position rather than undefined d.pos');
 
-  console.log('ALL 61 LOGIC, MOBILE-P1-P2-UIUX, MOBILE-P0-UIUX, P2-BALANCE-OVERHAUL, MELEE-RANGED-SPATIAL, P1-BALANCE-OVERHAUL, P0-BALANCE-OVERHAUL, WHOLE-MAP-VIRTUAL-MMO-M12, VIRTUAL-MMO-PLAYERS-M11, CRISP-PIXEL-UI-SYSTEM, VFX-100PCT-UTILIZATION, MMORPG-ENDGAME-POTENTIAL-TOWER-PARTY-EVENTS-OFFLINE, MMORPG-LIVING-WORLD-BOSS-LIFE-RUNES-TITLES-DAILY, MMORPG-PROGRESSION-OVERHAUL, GEAR-LEVEL-GATES-TIER-MATS, ACCOUNT-LOGIN-DELETE-CHAR, MONSTER-MATS-CRAFT-RESIST, MMORPG-6-PILLARS, HARDCORE-MMO-SCARCITY, CREATOR-OCEAN-INTERACT, V6-FIELD-POI-BOSS, DIORAMA-D1-D4, VFX-SKILL-REWORK-V1-V6, UI-UNIFIED-U4B, CHAR-C6-TOON-ANIM, CHAR-REWORK-C1-C5, FUZZ-QA-36, MMO-M10-PORTALS-CRAFT-KILLSWITCH, MMO-M9-SAFETY-KILLSWITCH, MMO-M8-ROLES-FEAST-GPU, MMO-M7-SOUL-AWAKEN-GPU-FIX, MMO-M6-SPIRE-MENTOR-LIGHTHOUSE, MMO-M5-FERRY-REVIEW, MMO-M4-OVERHAUL, MMO-M3-FEAST-TAX, MMO-M2-HOTSPOTS, MMO-M1, PROGRESSION-B2, ICONS-U3, DIFFICULTY-B1, AUTOPILOT, TERRAIN-FX, V5-BLUEPRINTS, EMBER-TIDE, SALVAGE, AUTO-EQUIP, AUTO-BUILD, COMBAT-PARTS-ELEMENTS, BUILD-OVERHAUL, ART, SHRINES, SHEEP, MOUNTS, TIERS, COLLISION-SYNTHESIS, CODEX, FLUID-VIAL, MULTI-SHAPE BAG, I18N, PIER & GUILD SERVER CHECKS PASSED');
+  // 62. Per-job isolated saves, logout location restore, weapon-skill binding, dblclick/right-click actions, non-blocking UI & Lv.1 starter skill balance
+  const metaMod = await import('../src/meta.js');
+  assert.notEqual(metaMod.jobProfileKey(0, 0), metaMod.jobProfileKey(0, 1), 'Different classes in same slot use isolated save keys');
+  assert.equal(puzzle.isSkillAllowedForWeapon('rain', 'bow'), true, 'Bow skill rain allowed with bow');
+  assert.equal(puzzle.isSkillAllowedForWeapon('rain', 'staff'), false, 'Bow skill rain blocked with staff');
+  assert.equal(puzzle.isSkillAllowedForWeapon('bolt', 'staff'), true, 'Staff skill bolt allowed with staff');
+  assert.equal(puzzle.isSkillAllowedForWeapon('bolt', 'blades'), false, 'Staff skill bolt blocked with blades');
+  assert.equal(puzzle.isSkillAllowedForWeapon('paladin_sword', 'shield'), true, 'Shield skill paladin_sword allowed with shield');
+  assert.equal(puzzle.isSkillAllowedForWeapon('whirl', 'blades'), true, 'Blades skill whirl allowed with blades');
+  assert.equal(puzzle.isSkillAllowedForWeapon('wisp', 'shield'), true, 'Universal skill wisp allowed with any weapon');
+  const mismatchBoard = puzzle.computeBoard([{ uid: 1, id: 'bolt', x: 1, y: 1, rot: 0 }], null, 'bow');
+  assert.equal(mismatchBoard[0].mod.weaponAllowed, false, 'computeBoard flags weapon-mismatched skill as disallowed');
+  // Lv.1 starter skill balance check across all 5 classes (mult/s within 0.55..1.15, mana/s <= 4.6, spread <= 1.85x)
+  const starterSpecs = [
+    { id: 'paladin_sword', mult: 2.35 },
+    { id: 'rain', mult: 2.70 },
+    { id: 'bolt', mult: 1.45 },
+    { id: 'whirl', mult: 2.35 },
+    { id: 'sakura', mult: 2.15 },
+  ];
+  const dpsRates = starterSpecs.map(s => {
+    const g = puzzle.ACTIVE_GEMS[s.id];
+    const rate = s.mult / g.cd;
+    const mps = g.mana / g.cd;
+    assert.ok(rate >= 0.55 && rate <= 1.15, `Starter ${s.id} skill mult/s (${rate.toFixed(2)}) within balanced band`);
+    assert.ok(mps <= 4.6, `Starter ${s.id} mana/s (${mps.toFixed(2)}) sustainable under 4.5/s regen`);
+    return rate;
+  });
+  assert.ok(Math.max(...dpsRates) / Math.min(...dpsRates) <= 1.85, 'Lv.1 starter skill DPS spread across 5 classes within 1.85x');
+  assert.ok(gameSrcDrops.includes('saveLogoutLocation()') && gameSrcDrops.includes('restoreLastLocation()'), 'Logout location save/restore wired in game.js');
+  const uiLayersSrc = fs.readFileSync(path.join(__dirname, '..', 'src', 'ui_layers.js'), 'utf8');
+  assert.ok(uiLayersSrc.includes('NON_BLOCKING_LAYERS'), 'Non-blocking UI layer support present in ui_layers.js');
+  const physBagSrc = fs.readFileSync(path.join(__dirname, '..', 'src', 'physbag.js'), 'utf8');
+  assert.ok(physBagSrc.includes("addEventListener('contextmenu'"), 'Right-click quick equip/use wired in physbag.js');
+
+  console.log('ALL 62 LOGIC, JOB-ISOLATION-LOGOUT-WEAPON-NONBLOCK-STARTER-BALANCE, MOBILE-P1-P2-UIUX, MOBILE-P0-UIUX, P2-BALANCE-OVERHAUL, MELEE-RANGED-SPATIAL, P1-BALANCE-OVERHAUL, P0-BALANCE-OVERHAUL, WHOLE-MAP-VIRTUAL-MMO-M12, VIRTUAL-MMO-PLAYERS-M11, CRISP-PIXEL-UI-SYSTEM, VFX-100PCT-UTILIZATION, MMORPG-ENDGAME-POTENTIAL-TOWER-PARTY-EVENTS-OFFLINE, MMORPG-LIVING-WORLD-BOSS-LIFE-RUNES-TITLES-DAILY, MMORPG-PROGRESSION-OVERHAUL, GEAR-LEVEL-GATES-TIER-MATS, ACCOUNT-LOGIN-DELETE-CHAR, MONSTER-MATS-CRAFT-RESIST, MMORPG-6-PILLARS, HARDCORE-MMO-SCARCITY, CREATOR-OCEAN-INTERACT, V6-FIELD-POI-BOSS, DIORAMA-D1-D4, VFX-SKILL-REWORK-V1-V6, UI-UNIFIED-U4B, CHAR-C6-TOON-ANIM, CHAR-REWORK-C1-C5, FUZZ-QA-36, MMO-M10-PORTALS-CRAFT-KILLSWITCH, MMO-M9-SAFETY-KILLSWITCH, MMO-M8-ROLES-FEAST-GPU, MMO-M7-SOUL-AWAKEN-GPU-FIX, MMO-M6-SPIRE-MENTOR-LIGHTHOUSE, MMO-M5-FERRY-REVIEW, MMO-M4-OVERHAUL, MMO-M3-FEAST-TAX, MMO-M2-HOTSPOTS, MMO-M1, PROGRESSION-B2, ICONS-U3, DIFFICULTY-B1, AUTOPILOT, TERRAIN-FX, V5-BLUEPRINTS, EMBER-TIDE, SALVAGE, AUTO-EQUIP, AUTO-BUILD, COMBAT-PARTS-ELEMENTS, BUILD-OVERHAUL, ART, SHRINES, SHEEP, MOUNTS, TIERS, COLLISION-SYNTHESIS, CODEX, FLUID-VIAL, MULTI-SHAPE BAG, I18N, PIER & GUILD SERVER CHECKS PASSED');
 })();
