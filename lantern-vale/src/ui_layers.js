@@ -25,7 +25,7 @@ export function bindGameLayers(game, definitions) {
     (requested && canFocus(requested) ? requested : targets(layer)[0] || layer.root).focus({ preventScroll: true });
   };
 
-const NON_BLOCKING_LAYERS = new Set(['inv', 'puzzleM', 'panelM', 'settings', 'codexModal', 'simRosterModal', 'simInspectModal']);
+const NON_BLOCKING_LAYERS = new Set(['inv', 'charModal', 'puzzleM', 'panelM', 'settings', 'codexModal', 'simRosterModal', 'simInspectModal']);
 
   function sync() {
     let returnTo;

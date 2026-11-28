@@ -2089,15 +2089,15 @@ html,body{overscroll-behavior:none}
   .pz-tools button{min-height:48px!important}
 }
 
-/* ===== 非阻擋式遊戲面板：開啟背包／拼圖／設定／資訊面板時不鎖背景戰鬥與點擊 ===== */
-:is(#inv,#puzzleM,#panelM,#settings,#codexModal,#simRosterModal,#simInspectModal){
+/* ===== 非阻擋式遊戲面板：開啟背包／拼圖／角色護照／設定／資訊面板時不鎖背景戰鬥與點擊 ===== */
+:is(#inv,#puzzleM,#panelM,#settings,#codexModal,#simRosterModal,#simInspectModal,#charModal){
   pointer-events:none!important;background:transparent!important;backdrop-filter:none!important;
 }
-:is(#inv,#puzzleM,#panelM,#settings,#codexModal,#simRosterModal,#simInspectModal) > .panel{
+:is(#inv,#puzzleM,#panelM,#settings,#codexModal,#simRosterModal,#simInspectModal,#charModal) > .panel{
   pointer-events:auto!important;
 }
 
-/* ===== 右下角核心入口快捷列（背包・技能・任務） ===== */
+/* ===== 右下角核心入口快捷列（角色・背包・技能・任務） ===== */
 #cornerDock{
   position:absolute;right:18px;bottom:18px;z-index:20;display:flex;gap:8px;align-items:flex-end;pointer-events:auto;
 }
@@ -2120,15 +2120,136 @@ html,body{overscroll-behavior:none}
   #cornerDock .dock-btn{width:42px;height:42px;border-radius:10px;padding:0}
   #cornerDock .dock-btn .dk,#cornerDock .dock-btn .dlb{display:none}
   #cornerDock .dock-btn .dic{font-size:19px}
-  #touchInteract{right:calc(var(--edge-right) + 148px)!important;bottom:calc(var(--edge-bottom) + 206px)!important}
+  #touchInteract{right:calc(var(--edge-right) + 196px)!important;bottom:calc(var(--edge-bottom) + 206px)!important}
   body.touch-left-handed #cornerDock{right:auto;left:var(--edge-left)}
-  body.touch-left-handed #touchInteract{right:auto!important;left:calc(var(--edge-left) + 148px)!important}
+  body.touch-left-handed #touchInteract{right:auto!important;left:calc(var(--edge-left) + 196px)!important}
 }
 @media (pointer: coarse) and (orientation: landscape), (any-pointer: coarse) and (orientation: landscape) and (max-width: 1100px){
   #cornerDock{right:calc(var(--edge-right) + 216px);bottom:var(--edge-bottom);gap:6px}
   #touchInteract{right:calc(var(--edge-right) + 216px)!important;bottom:calc(var(--edge-bottom) + 52px)!important}
   body.touch-left-handed #cornerDock{right:auto;left:calc(var(--edge-left) + 216px)}
   body.touch-left-handed #touchInteract{right:auto!important;left:calc(var(--edge-left) + 216px)!important}
+}
+
+/* ===== 星燈旅人護照與星盤手札（獨立創意角色頁 #charModal） ===== */
+#charModal .cj-book{
+  position:relative;width:min(940px,95vw);max-height:90vh;overflow:auto;
+  padding:0!important;border-width:16px!important;border-image-width:16px!important;
+  background:linear-gradient(90deg,#f5e4bc 0%,#f7e9c7 46%,#d9bc86 49.5%,#b89056 50%,#d9bc86 50.5%,#f8ecd0 54%,#f4e2b8 100%)!important;
+  display:grid;grid-template-columns:1fr 1.28fr;gap:0;
+}
+.cj-page{position:relative;padding:16px 18px 18px;display:flex;flex-direction:column;gap:10px;min-width:0}
+.cj-left{border-right:2px dashed rgba(90,56,38,.32)}
+.cj-right{padding-top:14px}
+.cj-passport-head{
+  position:relative;display:flex;align-items:center;gap:12px;
+  padding:10px 12px;background:rgba(59,36,28,.92);color:#fff6dc;
+  border:2px solid #2b1812;box-shadow:3px 3px 0 rgba(36,20,28,.45);
+}
+.cj-portrait{
+  position:relative;width:62px;height:62px;flex:none;display:grid;place-items:center;font-size:34px;
+  background:radial-gradient(circle,#7c4c30 0%,#3a221c 74%);border:2px solid #ffd85a;box-shadow:inset 0 0 0 2px #2b1812;
+}
+.cj-lv-badge{
+  position:absolute;right:-7px;bottom:-7px;padding:1px 5px;background:#ffd85a;color:#2b1812;
+  border:2px solid #2b1812;font-size:11px;font-weight:900;line-height:1.1;
+}
+.cj-id-meta{min-width:0;flex:1}
+.cj-name{font-size:18px;font-weight:900;color:#fff6dc;line-height:1.2;display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.cj-title-tag{font-size:11px;padding:1px 6px;background:#5a3826;color:#ffd85a;border:1px solid #d49b38}
+.cj-job-line{font-size:12px;color:#ebd3a8;margin-top:2px}
+.cj-xp-bar{height:7px;background:#24141c;border:1px solid #8a623c;margin-top:5px;overflow:hidden}
+.cj-xp-bar i{display:block;height:100%;background:repeating-linear-gradient(90deg,#ffd85a 0 8px,#e59c2e 8px 10px);transition:width .25s}
+.cj-xp-txt{font-size:10.5px;color:#d8bfa0;margin-top:2px;display:flex;justify-content:space-between}
+.cj-wax-seal{
+  position:absolute;top:-10px;right:-10px;width:54px;height:54px;border-radius:50%;
+  background:radial-gradient(circle at 35% 30%,#e85d4a 0%,#b8242e 55%,#7a141c 100%);
+  border:2.5px dashed #ffd85a;color:#fff4c8;display:flex;flex-direction:column;align-items:center;justify-content:center;
+  transform:rotate(-11deg);box-shadow:0 3px 0 rgba(36,20,28,.55),inset 0 0 0 2px rgba(255,216,90,.45);
+  pointer-events:none;
+}
+.cj-wax-seal b{font-size:19px;line-height:1;text-shadow:0 1px 0 #3b0a10}
+.cj-wax-seal span{font-size:9px;letter-spacing:.04em;opacity:.92}
+.cj-radar-card{
+  background:rgba(43,26,24,.92);color:#fff6dc;border:2px solid #2b1812;padding:10px 12px;
+  box-shadow:3px 3px 0 rgba(36,20,28,.35);display:grid;grid-template-columns:148px 1fr;gap:10px;align-items:center;
+}
+.cj-radar-svg{width:148px;height:148px;display:block;overflow:visible}
+.cj-radar-grid{fill:none;stroke:rgba(255,224,150,.22);stroke-width:1.2}
+.cj-radar-axis{stroke:rgba(255,224,150,.32);stroke-width:1;stroke-dasharray:2 2}
+.cj-radar-poly{fill:rgba(255,207,74,.34);stroke:#ffd85a;stroke-width:2.4;stroke-linejoin:round;transition:all .22s ease}
+.cj-radar-dot{fill:#fff8dc;stroke:#e2573b;stroke-width:2}
+.cj-radar-lbl{fill:#ffe9a8;font-size:10.5px;font-weight:900;text-anchor:middle}
+.cj-alloc-side{display:flex;flex-direction:column;gap:5px;min-width:0}
+.cj-alloc-head{display:flex;justify-content:space-between;align-items:center;gap:6px;font-size:12px;color:#ffd85a;font-weight:900}
+.cj-alloc-pill{
+  display:flex;align-items:center;justify-content:space-between;gap:6px;
+  background:rgba(255,244,214,.1);border:1px solid rgba(255,216,90,.28);padding:3px 6px;font-size:12px;
+}
+.cj-alloc-pill b{color:#fff8dc}
+.cj-alloc-btn{
+  font-family:inherit;font-size:11px;font-weight:900;padding:1px 8px;
+  background:#ffd85a;color:#2b1812;border:2px solid #2b1812;cursor:pointer;
+}
+.cj-alloc-btn:hover:not(:disabled){background:#fff0a0;transform:translateY(-1px)}
+.cj-alloc-btn:disabled{opacity:.38;cursor:not-allowed}
+.cj-res-strip{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+.cj-res-badge{
+  background:#fff6dc;border:2px solid #5a3826;padding:5px 4px;text-align:center;font-size:11px;
+  box-shadow:2px 2px 0 rgba(36,20,28,.22);
+}
+.cj-res-badge b{display:block;font-size:13px;color:#2b1812;margin-top:1px}
+.cj-aura-note{
+  background:rgba(255,248,228,.75);border:2px dashed #8a623c;padding:7px 10px;font-size:12px;line-height:1.45;color:#3b2218;
+}
+.cj-bookmarks{display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding-right:38px;position:relative;margin-bottom:2px}
+.cj-bm{
+  font-family:inherit;font-size:13px;font-weight:900;padding:6px 12px;cursor:pointer;
+  background:#6b3e28;color:#f6e2bc;border:2px solid #2b1812;box-shadow:2px 2px 0 #2b1812;
+  transition:transform .1s,background .12s;
+}
+.cj-bm:hover{background:#8c5234;transform:translateY(-1px)}
+.cj-bm.on{background:#ffd85a;color:#2b1812;transform:translateY(-2px)}
+#btnCharClose{position:absolute;right:0;top:0;margin:0!important}
+.cj-pane{display:flex;flex-direction:column;gap:9px;min-height:0}
+.cj-pane.hide{display:none!important}
+.cj-ledger-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.cj-card{
+  background:#fff8e6;border:2px solid #4a2a2c;padding:8px 10px;
+  box-shadow:3px 3px 0 rgba(36,20,28,.24);
+}
+.cj-card h4{margin:0 0 6px;font-size:13px;color:#7a3820;border-bottom:1px dashed rgba(90,56,38,.35);padding-bottom:3px;display:flex;justify-content:space-between;align-items:center}
+.cj-kv{display:flex;justify-content:space-between;gap:8px;font-size:12px;padding:2px 0;border-bottom:1px dotted rgba(90,56,38,.2)}
+.cj-kv:last-child{border-bottom:0}
+.cj-kv b{color:#1c4778;font-variant-numeric:tabular-nums}
+.cj-boon-wall{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:8px}
+.cj-boon-card{
+  background:linear-gradient(180deg,#fff9e8,#f5e3b8);border:2px solid #4a2a2c;padding:8px 9px;
+  box-shadow:3px 3px 0 rgba(36,20,28,.26);display:flex;gap:8px;align-items:flex-start;
+}
+.cj-boon-ic{
+  width:34px;height:34px;flex:none;display:grid;place-items:center;font-size:19px;
+  background:#4a2a2c;color:#ffd85a;border:2px solid #2b1812;
+}
+.cj-boon-txt b{display:block;font-size:12.5px;color:#2b1812}
+.cj-boon-txt small{display:block;font-size:11px;color:#5a3826;line-height:1.35;margin-top:2px}
+.cj-stamp-grid{display:flex;flex-wrap:wrap;gap:6px}
+.cj-stamp{
+  font-family:inherit;font-size:12px;font-weight:800;padding:4px 9px;cursor:pointer;
+  background:#f4e3be;color:#3b2218;border:2px solid #5a3826;box-shadow:2px 2px 0 rgba(36,20,28,.22);
+  transition:transform .1s,background .12s;
+}
+.cj-stamp:hover:not(.locked){transform:translateY(-2px) rotate(-1deg);background:#ffe9a0}
+.cj-stamp.on{background:#ffd85a;border-color:#b8242e;color:#2b1812;transform:rotate(-2deg)}
+.cj-stamp.locked{opacity:.48;border-style:dashed;cursor:not-allowed}
+.cj-life-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.cj-life-bar{height:6px;background:#3a261c;margin-top:4px;overflow:hidden}
+.cj-life-bar i{display:block;height:100%;background:linear-gradient(90deg,#58a858,#ffd85a)}
+@media (max-width:820px){
+  #charModal .cj-book{grid-template-columns:1fr;background:var(--cp-parchment)!important}
+  .cj-left{border-right:0;border-bottom:2px dashed rgba(90,56,38,.32)}
+  .cj-radar-card,.cj-ledger-grid,.cj-life-grid{grid-template-columns:1fr}
+  .cj-radar-svg{margin:0 auto}
 }
 /* ===== Loading UI/UX（星燈啟動遮罩、柔順過場、非同步微光指示器） ===== */
 #bootSplash{position:fixed;inset:0;z-index:999;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;background:#1a1426;color:#fff6e2;transition:opacity .26s ease;pointer-events:auto}
@@ -2392,6 +2513,7 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
     <button type="button" class="sk util" id="sk-auto" title="提燈自動巡遊 (Z · Shift+Z 切換全自動／半自動)"><span class="k key">Z</span><span class="ic">🏮</span><span class="sname">巡遊</span></button>
   </div>
   <nav id="cornerDock" aria-label="核心系統入口">
+    <button type="button" class="dock-btn" id="dockChar" title="旅人護照與角色屬性 (U)"><span class="dk">U</span><span class="dic">🧭</span><span class="dlb" data-i18n="characterStats">角色</span><i class="dock-dot" id="dockCharDot" hidden></i></button>
     <button type="button" class="dock-btn" id="dockBag" title="物理背包與裝備 (I)"><span class="dk">I</span><span class="dic">🎒</span><span class="dlb" data-i18n="skBag">背包</span></button>
     <button type="button" class="dock-btn" id="dockPuzzle" title="技能拼圖與寶石商人 (K)"><span class="dk">K</span><span class="dic">💎</span><span class="dlb" data-i18n="skPuzzle">技能</span></button>
     <button type="button" class="dock-btn" id="dockQuest" title="任務與遠征日誌 (J)"><span class="dk">J</span><span class="dic">📜</span><span class="dlb" data-i18n="touchQuest">任務</span><i class="dock-dot" id="dockQuestDot" hidden></i></button>
@@ -2584,8 +2706,7 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
         <div id="bagEquipStrip"></div>
         <div id="bagSelInfo" class="pz-info" style="margin:0"></div>
         <div style="display:flex;gap:6px;flex-wrap:wrap" id="bagBtns"></div>
-        <details class="detail-fold"><summary data-i18n="characterStats">角色屬性</summary><div id="invStats"></div></details>
-        <details class="detail-fold"><summary data-i18n="characterPerks">天賦與祝福</summary><div id="invBoons"></div></details>
+        <button type="button" class="btn small" id="btnOpenCharFromBag" style="background:#5a3826;color:#ffe9a8;width:100%">🧭 開啟旅人護照（角色屬性・祝福・稱號）[U]</button>
       </div>
     </div>
   </div>
@@ -2605,6 +2726,25 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
       </div>
     </div>
   </div>
+</div></div>
+<div id="charModal" class="modal hide" data-dialog-label="旅人護照與角色頁"><div class="panel cj-book">
+  <section class="cj-page cj-left" aria-label="旅人護照與星盤配點">
+    <div id="cjPassport"></div>
+    <div id="cjRadarCard"></div>
+    <div id="cjResStrip" class="cj-res-strip"></div>
+    <div id="cjAuraNote" class="cj-aura-note"></div>
+  </section>
+  <section class="cj-page cj-right" aria-label="旅人手札詳情">
+    <div class="cj-bookmarks" role="tablist" aria-label="角色手札分頁">
+      <button type="button" class="cj-bm on" data-chartab="stats" aria-pressed="true">✨ 戰鬥銘文</button>
+      <button type="button" class="cj-bm" data-chartab="boons" aria-pressed="false">🌟 祝福與套裝</button>
+      <button type="button" class="cj-bm" data-chartab="titles" aria-pressed="false">🏷️ 稱號與副業</button>
+      <button type="button" id="btnCharClose" class="modal-x" aria-label="關閉旅人護照">✕</button>
+    </div>
+    <div class="cj-pane" id="cjPane-stats"></div>
+    <div class="cj-pane hide" id="cjPane-boons"></div>
+    <div class="cj-pane hide" id="cjPane-titles"></div>
+  </section>
 </div></div>
 <div id="dead" class="modal hide"><h2>燈火熄滅了……</h2><div class="panel" style="padding:12px 18px" id="deadSum"></div><div class="heir" id="deadHeir"></div><div style="display:flex;gap:12px"><button class="btn" id="btnRetry">再次出發</button><button class="btn" id="btnTown2" style="background:var(--teal)">回燈谷鎮</button></div></div>
 <div id="win" class="modal hide"><h2>山谷重新亮起來了！</h2><div class="panel" style="padding:12px 18px" id="winSum"></div><div class="heir" id="winHeir"></div><div style="display:flex;gap:12px"><button class="btn" id="btnAgain">再走一趟</button><button class="btn" id="btnTown3" style="background:var(--teal)">回燈谷鎮</button></div></div>

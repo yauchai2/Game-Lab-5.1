@@ -54,6 +54,8 @@ export class UI {
     this.touchInputMedia = matchMedia('(any-pointer: coarse)');
     this.invOpen = false;
     this.invTab = 'bag';
+    this.charOpen = false;
+    this.charTab = 'stats';
     this.boonChoices = null;
   }
   bind(game) {
@@ -149,7 +151,7 @@ export class UI {
     $('quickTideUlt').onclick = () => $('btnTideUlt').click();
     const apStopBtn = $('apStop'); if (apStopBtn) apStopBtn.onclick = () => game.toggleAutopilot?.('off');
     const bagBtn = $('sk-bag'); if (bagBtn) bagBtn.onclick = () => this.toggleInv(game, 'bag');
-    const lvBtn = $('pcLv'); if (lvBtn) lvBtn.onclick = () => { game.audio.sfx('ui'); this.toggleInv(game, 'bag'); };
+    const lvBtn = $('pcLv'); if (lvBtn) lvBtn.onclick = () => { game.audio.sfx('ui'); this.toggleChar(game); };
     const flBtn = $('sk-r'); if (flBtn) flBtn.onclick = () => game.tryFlask?.();
     const recBtn = $('sk-recall'); if (recBtn) recBtn.onclick = () => game.startRecall?.();
     const mntBtn = $('sk-mount'); if (mntBtn) mntBtn.onclick = () => game.toggleMount?.();
@@ -174,14 +176,27 @@ export class UI {
       else { game.audio?.sfx?.('ui'); openJourney(); }
     };
     $('btnMeadowExpedition').onclick = openJourney;
-    const dockBag = $('dockBag'), dockPuzzle = $('dockPuzzle'), dockQuest = $('dockQuest');
+    const dockChar = $('dockChar'), dockBag = $('dockBag'), dockPuzzle = $('dockPuzzle'), dockQuest = $('dockQuest');
+    if (dockChar) dockChar.onclick = () => { game.audio?.sfx?.('ui'); this.toggleChar(game); };
     if (dockBag) dockBag.onclick = () => { game.audio?.sfx?.('ui'); this.toggleInv(game, 'bag'); };
     if (dockPuzzle) dockPuzzle.onclick = () => { game.audio?.sfx?.('ui'); if (this.puzzleOpen) this.closePuzzle?.(); else this.openPuzzle?.(); };
     if (dockQuest) dockQuest.onclick = () => this.toggleQuestPanel();
+    const charX = $('btnCharClose'); if (charX) charX.onclick = () => this.toggleChar(game, null, false);
+    const bagOpenChar = $('btnOpenCharFromBag');
+    if (bagOpenChar) bagOpenChar.onclick = () => { game.audio?.sfx?.('ui'); this.toggleChar(game, 'stats', true); };
+    document.querySelectorAll('[data-chartab]').forEach(btn => {
+      btn.onclick = () => { game.audio?.sfx?.('ui'); this.setCharTab(game, btn.dataset.chartab); };
+    });
     this.syncCornerDock = () => {
+      dockChar?.classList.toggle('on', !!this.charOpen);
       dockBag?.classList.toggle('on', !!this.invOpen);
       dockPuzzle?.classList.toggle('on', !!this.puzzleOpen);
       dockQuest?.classList.toggle('on', !!this.panelOpen);
+      const charDot = $('dockCharDot');
+      if (charDot) {
+        const pts = game.meta?.p ? availableStatPoints(ensureMmoState(game.meta.p)) : 0;
+        charDot.hidden = pts <= 0;
+      }
       const dot = $('dockQuestDot');
       if (dot) {
         const hasClaimable = !!(game.meta?.p?.quests?.list?.some(q => !q.claimed && q.have >= q.need) || openingStep(game.meta?.p));
@@ -257,7 +272,7 @@ export class UI {
       };
     }
     // 點擊彈窗外部深色遮罩即可快速關閉
-    [['inv', () => this.invOpen && this.toggleInv(game)], ['puzzleM', () => this.puzzleOpen && this.closePuzzle?.()], ['panelM', () => this.panelOpen && this.closePanel?.()], ['settings', () => this.setOpen && this.closeSettings?.()], ['codexModal', () => this.codexOpen && this.closeCodex?.()], ['simInspectModal', () => this.simInspectOpen && this.closeSimInspect()], ['simRosterModal', () => this.simRosterOpen && this.closeSimRoster()]].forEach(([mid, fn]) => {
+    [['inv', () => this.invOpen && this.toggleInv(game)], ['charModal', () => this.charOpen && this.toggleChar(game, null, false)], ['puzzleM', () => this.puzzleOpen && this.closePuzzle?.()], ['panelM', () => this.panelOpen && this.closePanel?.()], ['settings', () => this.setOpen && this.closeSettings?.()], ['codexModal', () => this.codexOpen && this.closeCodex?.()], ['simInspectModal', () => this.simInspectOpen && this.closeSimInspect()], ['simRosterModal', () => this.simRosterOpen && this.closeSimRoster()]].forEach(([mid, fn]) => {
       const m = $(mid); if (m) m.addEventListener('click', e => { if (e.target === m) fn(); });
     });
     this._bindInvTabs(game);
@@ -269,6 +284,7 @@ export class UI {
       ['panelM', () => this.closePanel(), '#btnPanelX'],
       ['puzzleM', () => this.closePuzzle(), '#btnPuzzleX', ['KeyK', 'KeyR']],
       ['inv', () => this.toggleInv(game), '[data-invtab].on', ['KeyI']],
+      ['charModal', () => this.toggleChar(game, null, false), '[data-chartab].on', ['KeyU']],
       ['codexModal', () => this.closeCodex(), '#btnCodexClose'],
       ['simRosterModal', () => this.closeSimRoster(), '#btnSimRosterClose'],
       ['simInspectModal', () => this.closeSimInspect(), '#btnSimInspClose'],
@@ -1427,8 +1443,12 @@ export class UI {
     const tip = $('tip');
     if (d) { tip.classList.remove('hide'); if (tip.dataset.id != d.item.id) { tip.dataset.id = d.item.id; tip.innerHTML = this.itemHTML(d.item, p.equip[d.item.slot]); } }
     else { tip.classList.add('hide'); tip.dataset.id = ''; }
-    if ((this._hovTick = (this._hovTick || 0) + 1) % 15 === 0) this.hover?.refreshActive?.();
+    if ((this._hovTick = (this._hovTick || 0) + 1) % 15 === 0) {
+      this.hover?.refreshActive?.();
+      this.syncCornerDock?.();
+    }
     if (this.invOpen && this.invTab === 'bag') this.renderInv(g);
+    if (this.charOpen) this.renderCharSheet(g);
   }
   itemHTML(it, cur) {
     const R = RARITY[it.rarity], ti = tierInfo(it.tier || 1);
@@ -1488,91 +1508,210 @@ export class UI {
     this.atStash = false;
     $('inv').classList.toggle('hide', !this.invOpen);
     if (this.invOpen) this.setInvTab(g, tab || (this.invTab === 'stash' ? 'bag' : this.invTab) || 'bag');
+    this.syncCornerDock?.();
+  }
+  toggleChar(g, tab, forceOpen) {
+    const next = typeof forceOpen === 'boolean' ? forceOpen : (tab && this.charOpen && this.charTab !== tab ? true : !this.charOpen);
+    this.charOpen = next;
+    $('charModal')?.classList.toggle('hide', !this.charOpen);
+    if (this.charOpen) {
+      this.setCharTab(g, tab || this.charTab || 'stats');
+      this.renderCharSheet(g, true);
+    }
+    this.syncCornerDock?.();
+  }
+  setCharTab(g, tab) {
+    this.charTab = ['stats', 'boons', 'titles'].includes(tab) ? tab : 'stats';
+    document.querySelectorAll('[data-chartab]').forEach(btn => {
+      const on = btn.dataset.chartab === this.charTab;
+      btn.classList.toggle('on', on);
+      btn.setAttribute('aria-pressed', String(on));
+    });
+    ['stats', 'boons', 'titles'].forEach(k => {
+      $('cjPane-' + k)?.classList.toggle('hide', k !== this.charTab);
+    });
+    if (this.charOpen) this.renderCharSheet(g, true);
   }
   renderInv(g, force) {
     if (!force && (this._invT = (this._invT || 0) + 1) % 15) return;
-    const p = g.player, S = p.stats, shards = g.meta.p.shards || 0;
-    const eqEl = $('invEquip');
-    if (eqEl) eqEl.innerHTML = '';
-    const progress = g.meta.p, cls = CLASSES[g.character?.job ?? 0] || CLASSES[0], sc2 = findSecondClass(progress.secondClass);
+    if (this.charOpen) this.renderCharSheet(g, force);
+  }
+  renderCharSheet(g, force) {
+    if (!force && (this._charT = (this._charT || 0) + 1) % 15) return;
+    const p = g.player, S = p.stats, progress = g.meta.p;
+    const cls = CLASSES[g.character?.job ?? 0] || CLASSES[0], sc2 = findSecondClass(progress.secondClass);
     const curAcct = getActiveAccount();
-    const rows = [
-      ['帳號 / 角色', `${curAcct.isGuest ? '👤 訪客' : '👤 ' + curAcct.username} · ${g.playerName || '旅人'}`],
-      ['職業', sc2 ? `${cls.icon} ${cls.name} → ${sc2.icon} ${sc2.name}` : `${cls.icon} ${cls.name}`],
-      ['公會 / 聲望', `${progress.guildName || '未加入'} · Lv.${getGuildRepInfo(progress).lv} ${getGuildRepInfo(progress).title}`],
-      ['全身強化共鳴', (() => { const er = computeEnhanceResonance(p.equip); return er.active ? `${er.active.icon} ${er.active.name}` : `未啟動（最低 +${er.minLv}）`; })()],
-      ['冒險小隊', (() => { const pids = getPartyIds(progress); if (!pids.length) return '無（可至公會大廳編入 2 名隊友）'; const syn = getActivePartySynergy(progress); return pids.map(id => { const cd = AI_COMPANIONS.find(c => c.id === id); return `${cd?.icon || ''}${cd?.name?.split(' · ')[0] || id}`; }).join(' + ') + (syn ? ` · ${syn.icon}${syn.name}` : ''); })()],
-      ['試煉之塔 / 魔方', (() => { const tw = computeTowerBonuses(progress); return `最高 ${tw.best}F（全傷 +${tw.dmgPct}%）· 🎲魔方 ${progress.cubes || 0}`; })()],
-      ['職業被動', cls.summary],
-      ['團隊光環', `${getClassTeamRole(cls.id).icon} ${getClassTeamRole(cls.id).name}（${getClassTeamRole(cls.id).desc}）`],
-      ['等級 / 經驗', progress.level === 30 ? '30 · 滿級' : progress.level + ' · ' + progress.xp + '/' + xpForNextLevel(progress.level)],
-      ...(nextMilestone(progress.level) ? [['下一里程碑', `Lv.${nextMilestone(progress.level).lv} · ${nextMilestone(progress.level).title}`]] : []),
-      ['金幣 / 鑰石', progress.coins + ' / ' + progress.keys],
-      ['木材 / 礦石 / 魚', progress.goods.wood + ' / ' + progress.goods.ore + ' / ' + progress.goods.fish],
-      ['生命', `${Math.ceil(p.hp)} / ${S.maxHp}`], ['法力', `${S.mana}`], ['基礎傷害', `${S.baseDmg + S.addFire}`], ['傷害加成', `+${S.dmgPct}%`],
-      ['攻擊速度', `+${S.atkSpd}%`], ['暴擊', `${S.crit}% × ${S.critMult}%`], ['範圍', `+${S.area}%`], ['移動速度', `+${S.moveSpd}%`],
-      ['冷卻縮減', `${S.cdr}%`], ['減傷', `${S.armor}%`], ['擊中回復', `${S.lifeOnHit}`], ['餘燼彈數', `${S.proj}`],
-      ['🔥 火抗 / ❄️ 冰抗', `${S.resFire || 0}% / ${S.resIce || 0}%`],
-      ['⚡ 雷抗 / ☠️ 毒抗', `${S.resLightning || 0}% / ${S.resPoison || 0}%`],
-    ];
-    $('invStats').innerHTML = rows.map((r, i) => `<div${i < 3 ? ' class="wide"' : ''}><span>${r[0]}</span><b>${r[1]}</b></div>`).join('');
-    // 經典 MMORPG 四維屬性配點（STR/DEX/INT/VIT）＋ 套裝效果 ＋ 圖鑑精通
-    const boonsEl = $('invBoons');
-    if (boonsEl) {
-      const mmoP = ensureMmoState(progress);
-      const availPt = availableStatPoints(mmoP);
-      const rk = p.advRank || { rank: 'F', name: '見習旅人' };
+    const mmoP = ensureMmoState(progress);
+    const availPt = availableStatPoints(mmoP);
+    const rk = p.advRank || { rank: 'F', name: '見習旅人' };
+    const tState = ensureTitles(progress);
+    const activeTitle = TITLE_DEFS.find(td => td.id === tState.active);
+    const xpNeed = progress.level >= 30 ? 1 : xpForNextLevel(progress.level);
+    const xpPct = progress.level >= 30 ? 100 : Math.min(100, Math.round((progress.xp / Math.max(1, xpNeed)) * 100));
+
+    // Left page 1: Adventurer Passport Card + Angled Wax Seal
+    const passEl = $('cjPassport');
+    if (passEl) {
+      passEl.innerHTML = `<div class="cj-passport-head">
+        <div class="cj-portrait"><span>${(sc2 || cls).icon}</span><b class="cj-lv-badge">Lv.${progress.level}</b></div>
+        <div class="cj-id-meta">
+          <div class="cj-name"><span>${g.playerName || '旅人'}</span>${activeTitle ? `<span class="cj-title-tag">${activeTitle.icon} ${activeTitle.name}</span>` : ''}</div>
+          <div class="cj-job-line">${sc2 ? `${cls.icon} ${cls.name} → ${sc2.icon} ${sc2.name}` : `${cls.icon} ${cls.name}`} · ${curAcct.isGuest ? '訪客護照' : curAcct.username}</div>
+          <div class="cj-xp-bar"><i style="width:${xpPct}%"></i></div>
+          <div class="cj-xp-txt"><span>${progress.level >= 30 ? '已達滿級 30' : `經驗 ${progress.xp}/${xpNeed}`}</span><span>⚔️ 戰力 ${p.combatPower || 100}</span></div>
+        </div>
+        <div class="cj-wax-seal" aria-label="冒險者階級 ${rk.rank}"><b>${rk.rank}</b><span>${rk.name.slice(0, 4)}</span></div>
+      </div>`;
+    }
+
+    // Left page 2: Live Interactive 4-Axis SVG Star-Compass Radar + Stat Allocation
+    const radarEl = $('cjRadarCard');
+    if (radarEl) {
+      const vals = {
+        str: mmoP.allocStats?.str || 0,
+        dex: mmoP.allocStats?.dex || 0,
+        int: mmoP.allocStats?.int || 0,
+        vit: mmoP.allocStats?.vit || 0,
+      };
+      const maxAxis = Math.max(12, vals.str, vals.dex, vals.int, vals.vit);
+      const cx = 74, cy = 74, R = 48;
+      const frac = v => 0.22 + 0.78 * (v / maxAxis);
+      const pt = (ang, r) => `${(cx + Math.cos(ang) * r).toFixed(1)},${(cy + Math.sin(ang) * r).toFixed(1)}`;
+      const axes = [
+        { id: 'str', label: `力量 ${vals.str}`, ang: -Math.PI / 2, val: vals.str, lx: cx, ly: cy - R - 11 },
+        { id: 'dex', label: `敏捷 ${vals.dex}`, ang: 0, val: vals.dex, lx: cx + R + 24, ly: cy + 4 },
+        { id: 'vit', label: `體質 ${vals.vit}`, ang: Math.PI / 2, val: vals.vit, lx: cx, ly: cy + R + 16 },
+        { id: 'int', label: `智力 ${vals.int}`, ang: Math.PI, val: vals.int, lx: cx - R - 24, ly: cy + 4 },
+      ];
+      const polyPts = axes.map(a => pt(a.ang, R * frac(a.val))).join(' ');
+      const rings = [0.33, 0.66, 1].map(k => `<polygon class="cj-radar-grid" points="${axes.map(a => pt(a.ang, R * k)).join(' ')}"/>`).join('');
+      const spokes = axes.map(a => `<line class="cj-radar-axis" x1="${cx}" y1="${cy}" x2="${(cx + Math.cos(a.ang) * R).toFixed(1)}" y2="${(cy + Math.sin(a.ang) * R).toFixed(1)}"/>`).join('');
+      const dots = axes.map(a => `<circle class="cj-radar-dot" cx="${(cx + Math.cos(a.ang) * R * frac(a.val)).toFixed(1)}" cy="${(cy + Math.sin(a.ang) * R * frac(a.val)).toFixed(1)}" r="3.5"/>`).join('');
+      const labels = axes.map(a => `<text class="cj-radar-lbl" x="${a.lx}" y="${a.ly}">${a.label}</text>`).join('');
+      const allocPills = STAT_DEFS.map(st => {
+        const val = mmoP.allocStats?.[st.id] || 0;
+        return `<div class="cj-alloc-pill" title="${st.desc}"><span>${st.icon} ${st.name} <b>${val}</b></span><button type="button" class="cj-alloc-btn" data-alloc="${st.id}" ${availPt <= 0 ? 'disabled' : ''}>+1</button></div>`;
+      }).join('');
+      radarEl.innerHTML = `<div class="cj-radar-card">
+        <svg class="cj-radar-svg" viewBox="0 0 148 148" aria-label="四維星盤雷達圖">${rings}${spokes}<polygon class="cj-radar-poly" points="${polyPts}"/>${dots}${labels}</svg>
+        <div class="cj-alloc-side">
+          <div class="cj-alloc-head"><span>✦ 星盤配點（剩 ${availPt}）</span><button type="button" class="cj-alloc-btn" id="btnResetAlloc">♻️ 重置</button></div>
+          ${allocPills}
+        </div>
+      </div>`;
+      radarEl.querySelectorAll('[data-alloc]').forEach(btn => {
+        btn.onclick = () => {
+          const r = allocateStat(g.meta.p, btn.dataset.alloc, 1);
+          if (r.ok) { g.meta.save(); g.recalc(); g.audio.sfx('ui'); this.renderCharSheet(g, true); this.syncCornerDock?.(); }
+        };
+      });
+      const rBtn = $('btnResetAlloc');
+      if (rBtn) rBtn.onclick = () => { resetStatPoints(g.meta.p); g.meta.save(); g.recalc(); g.audio.sfx('ui'); this.renderCharSheet(g, true); this.syncCornerDock?.(); };
+    }
+
+    // Left page 3 & 4: Elemental Resistance Badges + Class Passive / Team Aura
+    const resEl = $('cjResStrip');
+    if (resEl) {
+      resEl.innerHTML = [
+        ['🔥 火抗', `${S.resFire || 0}%`],
+        ['❄️ 冰抗', `${S.resIce || 0}%`],
+        ['⚡ 雷抗', `${S.resLightning || 0}%`],
+        ['☠️ 毒抗', `${S.resPoison || 0}%`],
+      ].map(([lb, v]) => `<div class="cj-res-badge"><span>${lb}</span><b>${v}</b></div>`).join('');
+    }
+    const auraEl = $('cjAuraNote');
+    if (auraEl) {
+      const role = getClassTeamRole(cls.id);
+      auraEl.innerHTML = `<div><b>${cls.icon} 職業天賦：</b>${cls.summary}</div><div style="margin-top:3px"><b>${role.icon} 團隊光環・${role.name}：</b>${role.desc}</div>`;
+    }
+
+    // Right page Tab 1: Combat Ledger (✨ 戰鬥銘文)
+    const statsPane = $('cjPane-stats');
+    if (statsPane && this.charTab === 'stats') {
+      const er = computeEnhanceResonance(p.equip);
+      const pids = getPartyIds(progress);
+      const syn = getActivePartySynergy(progress);
+      const tw = computeTowerBonuses(progress);
+      const rep = getGuildRepInfo(progress);
+      const nextMs = nextMilestone(progress.level);
+      const kv = rows => rows.map(([k, v]) => `<div class="cj-kv"><span>${k}</span><b>${v}</b></div>`).join('');
+      statsPane.innerHTML = `<div class="cj-ledger-grid">
+        <div class="cj-card"><h4>⚔️ 攻勢銘文</h4>${kv([
+          ['基礎傷害', `${Math.round(S.baseDmg + S.addFire)}`],
+          ['傷害加成', `+${S.dmgPct}%`],
+          ['攻擊速度', `+${S.atkSpd}%`],
+          ['暴擊／暴傷', `${S.crit}% × ${S.critMult}%`],
+          ['技能範圍', `+${S.area}%`],
+          ['餘燼彈數', `${S.proj}`],
+        ])}</div>
+        <div class="cj-card"><h4>🛡️ 生存與機動</h4>${kv([
+          ['生命上限', `${Math.ceil(p.hp)} / ${S.maxHp}`],
+          ['法力上限', `${Math.floor(p.mana)} / ${S.mana}`],
+          ['護甲減傷', `${S.armor}%`],
+          ['移動速度', `+${S.moveSpd}%`],
+          ['冷卻縮減', `${S.cdr}%`],
+          ['擊中回復', `${S.lifeOnHit}`],
+        ])}</div>
+      </div>
+      <div class="cj-card"><h4>🏮 旅途檔案與共鳴</h4>${kv([
+        ['公會與聲望', `${progress.guildName || '未加入'} · Lv.${rep.lv} ${rep.title}`],
+        ['全身強化共鳴', er.active ? `${er.active.icon} ${er.active.name}` : `未啟動（最低 +${er.minLv}）`],
+        ['冒險小隊', pids.length ? pids.map(id => { const cd = AI_COMPANIONS.find(c => c.id === id); return `${cd?.icon || ''}${cd?.name?.split(' · ')[0] || id}`; }).join(' + ') + (syn ? ` · ${syn.icon}${syn.name}` : '') : '單人獨行（可至公會編隊）'],
+        ['試煉之塔／魔方', `最高 ${tw.best}F（全傷 +${tw.dmgPct}%）· 🎲 ${progress.cubes || 0}`],
+        ['資源儲備', `🪙 ${progress.coins} · 🔑 ${progress.keys} · 🪵${progress.goods.wood} ⛏️${progress.goods.ore} 🐟${progress.goods.fish}`],
+        ...(nextMs ? [['下一里程碑', `Lv.${nextMs.lv} · ${nextMs.title}`]] : []),
+      ])}</div>`;
+    }
+
+    // Right page Tab 2: Boons, Gear Sets & Bestiary (🌟 祝福與套裝)
+    const boonsPane = $('cjPane-boons');
+    if (boonsPane && this.charTab === 'boons') {
+      const activeBoons = (p.boons || []).map(b => typeof b === 'string' ? BOONS.find(x => x.id === b || x.name === b) : b).filter(Boolean);
+      const boonsHtml = activeBoons.length
+        ? `<div class="cj-boon-wall">${activeBoons.map(b => `<div class="cj-boon-card"><div class="cj-boon-ic">${b.icon || '✨'}</div><div class="cj-boon-txt"><b>${b.name}</b><small>${b.desc || ''}</small></div></div>`).join('')}</div>`
+        : `<div class="empty" style="font-size:12px">本趟冒險尚未獲得星燈祝福（探索副本祭壇或神龕即可收集祝福卡片）。</div>`;
       const setsHtml = (p.activeSets || []).length
-        ? (p.activeSets.map(s => `<span class="chip" style="border-color:${s.def.color}">${s.def.icon} ${s.def.name} (${s.count}/3)${s.full ? ' ★全套' : ''}</span>`).join(''))
-        : '<span class="empty">尚未啟動裝備套裝（穿戴同套裝 2–3 件啟動）</span>';
+        ? p.activeSets.map(s => `<span class="cj-stamp on" style="border-color:${s.def.color}">${s.def.icon} ${s.def.name} (${s.count}/4)${s.full ? ' ★全套' : ''}</span>`).join('')
+        : `<span class="empty" style="font-size:12px">尚未啟動裝備套裝（穿戴同套裝 2 或 4 件啟動共鳴）。</span>`;
       const bestHtml = Object.entries(BESTIARY_DEFS).map(([k, d]) => {
         const kc = mmoP.bestiary?.[k] || 0;
         const lv = bestiaryRank(k, kc);
-        return `<span class="chip" title="${d.bonusText}">${d.icon}${d.name} Lv.${lv} (${kc})</span>`;
+        return `<span class="cj-stamp ${lv > 0 ? 'on' : ''}" title="${d.bonusText}">${d.icon} ${d.name} Lv.${lv} (${kc})</span>`;
       }).join('');
-      const allocRows = STAT_DEFS.map(st => {
-        const val = mmoP.allocStats?.[st.id] || 0;
-        return `<div class="mmo-stat-row" title="${st.desc}"><span><b>${st.icon} ${st.name}</b>：${val}</span><button type="button" class="mmo-stat-btn" data-alloc="${st.id}" ${availPt <= 0 ? 'disabled' : ''}>+1</button></div>`;
-      }).join('');
-      const lifeHtml = LIFE_SKILL_IDS.map(lid => {
-        const li = getLifeSkillInfo(progress, lid);
-        return `<div class="mmo-stat-row" title="${li.def.desc}"><span><b>${li.def.icon} ${li.def.name}</b> Lv.${li.lv}</span><small style="opacity:.8">${li.need ? `${li.xp}/${li.need}` : 'MAX'}</small></div>`;
-      }).join('');
-      const tState = ensureTitles(progress);
+      boonsPane.innerHTML = `<div class="cj-card"><h4>🌟 進行中星燈祝福 <span>${activeBoons.length} 項</span></h4>${boonsHtml}</div>
+        <div class="cj-card"><h4>🛡️ 裝備套裝共鳴</h4><div class="cj-stamp-grid">${setsHtml}</div></div>
+        <div class="cj-card"><h4>📖 怪物圖鑑印章（永久屬性）</h4><div class="cj-stamp-grid">${bestHtml}</div></div>`;
+    }
+
+    // Right page Tab 3: Collectible Titles & Life Skills (🏷️ 稱號與副業)
+    const titlesPane = $('cjPane-titles');
+    if (titlesPane && this.charTab === 'titles') {
       const tBon = computeTitleBonuses(progress);
       const titlesHtml = TITLE_DEFS.map(td => {
         const has = tState.unlocked.includes(td.id), eqOn = tState.active === td.id;
-        return `<button type="button" class="chip ${has ? '' : 'locked'}" data-title-id="${td.id}" title="${td.cond}" style="background:${eqOn ? '#ffd85a' : ''};font-weight:${eqOn ? 900 : 600}">${td.icon} ${td.name}${eqOn ? ' ✔' : ''}</button>`;
+        return `<button type="button" class="cj-stamp ${has ? (eqOn ? 'on' : '') : 'locked'}" data-title-id="${td.id}" title="${td.cond}">${td.icon} ${td.name}${eqOn ? ' ✔' : ''}</button>`;
       }).join('');
-      boonsEl.innerHTML = `<div class="mmo-alloc" style="width:100%">
-        <div class="mmo-alloc-head"><span>⚔️ 四維屬性配點（剩餘 <b>${availPt}</b> 點 · ${rk.rank}級 ${rk.name}）</span><button type="button" class="mmo-stat-btn" id="btnResetAlloc">♻️ 免費重置</button></div>
-        <div class="mmo-alloc-grid">${allocRows}</div>
-        <div style="margin-top:8px;font-weight:900;font-size:12px">⛏️ 四大生活副職業專精（採集／鍛造升級，永久加成戰力與成功率）</div>
-        <div class="mmo-alloc-grid" style="margin-top:4px">${lifeHtml}</div>
-        <div style="margin-top:8px;font-weight:900;font-size:12px">🏷️ 稱號收藏館（已解鎖 ${tBon.count}/${TITLE_DEFS.length} · 永久全傷 +${tBon.dmgPct}% · 生命 +${tBon.maxHp} · 點擊佩戴）</div>
-        <div style="display:flex;flex-wrap:wrap;gap:4px;margin-top:4px">${titlesHtml}</div>
-        <div style="margin-top:8px;font-weight:900;font-size:12px">🛡️ 已啟動裝備套裝</div>
-        <div style="display:flex;flex-wrap:wrap;gap:4px;margin-top:4px">${setsHtml}</div>
-        <div style="margin-top:8px;font-weight:900;font-size:12px">📖 怪物圖鑑精通（永久賬號屬性）</div>
-        <div style="display:flex;flex-wrap:wrap;gap:4px;margin-top:4px">${bestHtml}</div>
-      </div>`;
-      boonsEl.querySelectorAll('[data-alloc]').forEach(btn => {
-        btn.onclick = () => {
-          const r = allocateStat(g.meta.p, btn.dataset.alloc, 1);
-          if (r.ok) { g.meta.save(); g.recalc(); g.audio.sfx('ui'); this.renderInv(g, true); }
-        };
-      });
-      boonsEl.querySelectorAll('[data-title-id]').forEach(btn => {
+      const lifeHtml = LIFE_SKILL_IDS.map(lid => {
+        const li = getLifeSkillInfo(progress, lid);
+        const pct = li.need ? Math.min(100, Math.round((li.xp / li.need) * 100)) : 100;
+        return `<div class="cj-card" title="${li.def.desc}">
+          <div style="display:flex;justify-content:space-between;align-items:center;font-size:12.5px"><b>${li.def.icon} ${li.def.name}</b><span>Lv.${li.lv}</span></div>
+          <div class="cj-life-bar"><i style="width:${pct}%"></i></div>
+          <small style="display:block;margin-top:3px;color:#5a3826;font-size:11px">${li.need ? `熟練 ${li.xp}/${li.need}` : '★ 宗師滿級'} · ${li.def.desc}</small>
+        </div>`;
+      }).join('');
+      titlesPane.innerHTML = `<div class="cj-card"><h4>🏷️ 旅人稱號戳章簿 <span>${tBon.count}/${TITLE_DEFS.length} · 全傷 +${tBon.dmgPct}% · 生命 +${tBon.maxHp}</span></h4>
+        <div class="cj-stamp-grid">${titlesHtml}</div></div>
+        <div class="cj-card"><h4>⛏️ 四大生活副業專精</h4><div class="cj-life-grid">${lifeHtml}</div></div>`;
+      titlesPane.querySelectorAll('[data-title-id]').forEach(btn => {
         btn.onclick = () => {
           const resT = equipTitle(g.meta.p, btn.dataset.titleId);
           if (!resT.ok) { this.toast(resT.reason || '尚未解鎖此稱號', '#ff8a8a'); return; }
           g.meta.save(); g.audio.sfx('ui');
           this.toast(`🏷️ 已佩戴頭頂稱號：【${resT.def.icon} ${resT.def.name}】`, '#ffd85a');
-          this.renderInv(g, true);
+          this.renderCharSheet(g, true);
         };
       });
-      const rBtn = $('btnResetAlloc');
-      if (rBtn) rBtn.onclick = () => { resetStatPoints(g.meta.p); g.meta.save(); g.recalc(); g.audio.sfx('ui'); this.renderInv(g, true); };
     }
   }
   showBoons(g, choices) {
