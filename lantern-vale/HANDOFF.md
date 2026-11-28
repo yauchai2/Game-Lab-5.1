@@ -1,5 +1,11 @@
 # 交接說明（Claude → Codex，2026-11-22）
 
+## 2026-11-28 修復 `field:1` 掉落物距離偵測 `undefined.x` 崩潰（Build `5724b4e461c8`）
+
+- **問題根因**：`src/game.js` 更新 `#touchInteract` 高亮狀態時讀取了 `d.pos.x` 與 `!d.gone`，但本遊戲掉落物物件結構為 `d.g.position` 與 `d.taken`，導致場上出現任何掉落物時每幀拋出 `Uncaught TypeError: Cannot read properties of undefined (reading 'x')`。
+- **修復內容**：改用 `!d.taken && d.g?.position && Math.hypot(d.g.position.x - this.player.pos.x, d.g.position.z - this.player.pos.z) < 3.6`，並於 `tests/logic_verify.cjs` 新增防迴歸斷言。
+- 驗證：`node build.mjs`（2739KB，SHA-256 `5724b4e461c8`）、7 項核心測試全數通過。
+
 ## 2026-11-27 手機版 P1 & P2 UI/UX 優化（Build `0cc1e458c816`）
 
 - **P1 技能拖曳瞄準與取消區**（`src/touch.js`、`src/index.html`）：新增純函式 `computeSkillDragAim`，於 `#sk-s0..3` 按住滑動超過 `16px` 即切換為方向落點瞄準並顯示 `#touchCancelZone`（滑入右上取消區放開即取消施法）；輕點維持自動鎖敵。

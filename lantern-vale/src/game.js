@@ -3891,7 +3891,7 @@ export class Game {
       this.ui.spotHint(this);
       if (this.touchInteract) {
         const eh = document.getElementById('exitHint'), sh = document.getElementById('spotHint');
-        const nearDrop = this.drops?.some(d => !d.gone && Math.hypot(d.pos.x - this.player.pos.x, d.pos.z - this.player.pos.z) < 3.6);
+        const nearDrop = this.drops?.some(d => !d.taken && d.g?.position && Math.hypot(d.g.position.x - this.player.pos.x, d.g.position.z - this.player.pos.z) < 3.6);
         const ready = !!this.raid || !!this.gatherActive || !!nearDrop || (eh && eh.style.display !== 'none') || (sh && sh.style.display !== 'none');
         this.touchInteract.classList.toggle('touch-interact-ready', ready);
       }
