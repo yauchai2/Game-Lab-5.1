@@ -2097,6 +2097,40 @@ html,body{overscroll-behavior:none}
 :is(#inv,#puzzleM,#panelM,#settings,#codexModal,#simRosterModal,#simInspectModal) > .panel{
   pointer-events:auto!important;
 }
+
+/* ===== 右下角核心入口快捷列（背包・技能・任務） ===== */
+#cornerDock{
+  position:absolute;right:18px;bottom:18px;z-index:20;display:flex;gap:8px;align-items:flex-end;pointer-events:auto;
+}
+#cornerDock .dock-btn{
+  position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;
+  width:56px;height:58px;padding:4px 2px;cursor:pointer;font-family:var(--font-ui);
+  background:rgba(30,19,24,.88);color:#fff6e2;border:2px solid rgba(255,224,150,.55);border-radius:10px;
+  box-shadow:0 3px 0 #1c1015,0 4px 12px rgba(0,0,0,.35);transition:transform .1s,border-color .12s,background .12s;
+}
+#cornerDock .dock-btn:hover{transform:translateY(-2px);border-color:#ffd85a;background:rgba(46,29,34,.95)}
+#cornerDock .dock-btn.on{background:rgba(244,198,86,.92);color:#2b1d14;border-color:#fff6d6}
+#cornerDock .dock-btn .dk{position:absolute;top:2px;left:4px;font-size:10px;font-weight:800;opacity:.72;line-height:1}
+#cornerDock .dock-btn .dic{font-size:20px;line-height:1.1}
+#cornerDock .dock-btn .dlb{font-size:11px;font-weight:800;line-height:1;letter-spacing:.02em}
+#cornerDock .dock-btn .dock-dot{position:absolute;top:4px;right:4px;width:7px;height:7px;border-radius:50%;background:#ffd85a;box-shadow:0 0 6px #ffd85a}
+@media (pointer: coarse), (any-pointer: coarse) and (max-width: 1100px){
+  #cornerDock{
+    right:var(--edge-right);bottom:calc(var(--edge-bottom) + 206px);gap:6px;
+  }
+  #cornerDock .dock-btn{width:42px;height:42px;border-radius:10px;padding:0}
+  #cornerDock .dock-btn .dk,#cornerDock .dock-btn .dlb{display:none}
+  #cornerDock .dock-btn .dic{font-size:19px}
+  #touchInteract{right:calc(var(--edge-right) + 148px)!important;bottom:calc(var(--edge-bottom) + 206px)!important}
+  body.touch-left-handed #cornerDock{right:auto;left:var(--edge-left)}
+  body.touch-left-handed #touchInteract{right:auto!important;left:calc(var(--edge-left) + 148px)!important}
+}
+@media (pointer: coarse) and (orientation: landscape), (any-pointer: coarse) and (orientation: landscape) and (max-width: 1100px){
+  #cornerDock{right:calc(var(--edge-right) + 216px);bottom:var(--edge-bottom);gap:6px}
+  #touchInteract{right:calc(var(--edge-right) + 216px)!important;bottom:calc(var(--edge-bottom) + 52px)!important}
+  body.touch-left-handed #cornerDock{right:auto;left:calc(var(--edge-left) + 216px)}
+  body.touch-left-handed #touchInteract{right:auto!important;left:calc(var(--edge-left) + 216px)!important}
+}
 /* ===== Loading UI/UX（星燈啟動遮罩、柔順過場、非同步微光指示器） ===== */
 #bootSplash{position:fixed;inset:0;z-index:999;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;background:#1a1426;color:#fff6e2;transition:opacity .26s ease;pointer-events:auto}
 #bootSplash.out{opacity:0;pointer-events:none}
@@ -2354,10 +2388,15 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
     <div class="sk-sep"></div>
     <button type="button" class="sk util" id="sk-mount" title="召喚／收起坐騎 (G)"><span class="k key">G</span><span class="ic">🦌</span><span class="sname" data-i18n="skMount">坐騎</span></button>
     <button type="button" class="sk util" id="sk-recall" title="快捷回城 (H)"><span class="k key">H</span><span class="ic">🐚</span><span class="sname" data-i18n="skRecall">回城</span><div class="cd"></div></button>
-    <button type="button" class="sk util" id="sk-bag" title="物理背包與裝備 (I)"><span class="k">I</span><span class="ic">🎒</span><span class="sname" data-i18n="skBag">背包</span></button>
-    <button type="button" class="sk util pz-open" id="sk-puzzle" title="技能拼圖與寶石商人 (K)"><span class="k">K</span><span class="ic">💎</span><span class="sname" data-i18n="skPuzzle">拼圖</span></button>
+    <button type="button" class="sk util" id="sk-bag" hidden title="物理背包與裝備 (I)"><span class="k">I</span><span class="ic">🎒</span><span class="sname" data-i18n="skBag">背包</span></button>
+    <button type="button" class="sk util pz-open" id="sk-puzzle" hidden title="技能拼圖與寶石商人 (K)"><span class="k">K</span><span class="ic">💎</span><span class="sname" data-i18n="skPuzzle">拼圖</span></button>
     <button type="button" class="sk util" id="sk-auto" title="提燈自動巡遊 (Z · Shift+Z 切換全自動／半自動)"><span class="k key">Z</span><span class="ic">🏮</span><span class="sname">巡遊</span></button>
   </div>
+  <nav id="cornerDock" aria-label="核心系統入口">
+    <button type="button" class="dock-btn" id="dockBag" title="物理背包與裝備 (I)"><span class="dk">I</span><span class="dic">🎒</span><span class="dlb" data-i18n="skBag">背包</span></button>
+    <button type="button" class="dock-btn" id="dockPuzzle" title="技能拼圖與寶石商人 (K)"><span class="dk">K</span><span class="dic">💎</span><span class="dlb" data-i18n="skPuzzle">技能</span></button>
+    <button type="button" class="dock-btn" id="dockQuest" title="任務與遠征日誌 (J)"><span class="dk">J</span><span class="dic">📜</span><span class="dlb" data-i18n="touchQuest">任務</span><i class="dock-dot" id="dockQuestDot" hidden></i></button>
+  </nav>
   <div id="tip" class="panel hide"></div>
   <div id="exitHint" class="exitHint" style="display:none"></div>
   <div id="spotHint" class="exitHint" style="display:none"></div>
