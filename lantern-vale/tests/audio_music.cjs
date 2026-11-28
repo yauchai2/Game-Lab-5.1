@@ -55,6 +55,8 @@ const imp = f => import(pathToFileURL(path.join(__dirname, '../src', f)));
     assert.ok(cueFiles.has(track) && start >= 0 && start < 5 && gain > 0 && gain <= 1);
   }
   for (const cue of Object.values(WEAPON_CUES)) assert.ok(SFX[cue]);
+  assert.ok(SFX.woodBump[0] <= 0.15 && SFX.woodBump[0] < SFX.kick[0], 'Wood contacts stay below other impacts');
+  assert.deepEqual(SFX.woodBump.slice(1), ['wood2']);
   requireClips('glide loop', ['windLoop']);
   for (const file of fs.readdirSync(path.join(__dirname, '../src')).filter(name => name.endsWith('.js') && name !== 'audio.js')) {
     const code = fs.readFileSync(path.join(__dirname, '../src', file), 'utf8');

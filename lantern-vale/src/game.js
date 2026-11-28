@@ -6067,7 +6067,10 @@ export class Game {
         const power = p.swingT > 0 ? 9.5 : Math.max(4.5, Math.hypot(p.vel.x, p.vel.z) * 1.45);
         pp.vx = (dx / d) * power; pp.vz = (dz / d) * power;
         pp.vy = Math.max(pp.vy, pp.kind === 'ball' ? 4.4 : 2.2);
-        if (!pp.kickCd || this.time > pp.kickCd) { pp.kickCd = this.time + 0.22; this.audio.sfx('kick'); }
+        if (!pp.kickCd || this.time > pp.kickCd) {
+          pp.kickCd = this.time + 0.45;
+          this.audio.sfx(pp.kind === 'barrel' ? 'woodBump' : 'kick');
+        }
       }
       pp.vy -= 18 * dt;
       pp.x += pp.vx * dt; pp.z += pp.vz * dt; pp.y += pp.vy * dt;

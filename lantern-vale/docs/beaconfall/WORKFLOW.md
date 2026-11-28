@@ -15,7 +15,7 @@
 
 ## 合併前驗收
 
-在遊戲目錄執行 `npm ci`、`npm run build`、`npm test`，以 `PORT=18119 node server/server.js` 開起同一份建置。另開終端執行：
+在遊戲目錄執行 `npm ci`、`npm run build`、`npm run gate`、`npm test`，以 `PORT=18119 node server/server.js` 開起同一份建置。另開終端執行：
 
 ```bash
 LV_GAME_URL=http://127.0.0.1:18119/ LV_CHROMIUM_CHANNEL=chrome npm run test:review

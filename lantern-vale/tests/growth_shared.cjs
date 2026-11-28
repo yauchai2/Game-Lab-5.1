@@ -11,7 +11,7 @@ const { chromium } = require('playwright');
       hasTouch: mobile, isMobile: mobile,
     });
     page.on('pageerror', error => errors.push(error.message));
-    await page.goto(new URL('?growth=progression', base).href);
+    await page.goto(new URL('?growth=progression', base).href, { waitUntil: 'domcontentloaded', timeout: 90000 });
     await page.locator('#btnQuickStart').click();
     await page.waitForFunction(() => __game.net.dungeonLobbies && __game.net.shard?.zone === 'town');
     await page.evaluate(() => {

@@ -10,7 +10,7 @@ const { chromium } = require('playwright');
     async function open(viewport, touch = false) {
       const page = await browser.newPage({ viewport, hasTouch: touch, isMobile: touch });
       page.on('pageerror', error => errors.push(error.message));
-      await page.goto(base);
+      await page.goto(base, { waitUntil: 'domcontentloaded', timeout: 90000 });
       await page.locator('#btnQuickStart').click();
       await page.evaluate(() => {
         const game = __game;

@@ -357,7 +357,7 @@ export function buildTownScenery({ gh, rng }) {
   for (const [x, z] of [[-1.8, -1.8], [1.8, -1.8], [-1.8, 1.8], [1.8, 1.8]]) obstacles.push({ x: L.altar[0] + x, z: L.altar[1] + z, r: 0.35, h: 0 });
   // ---- 西：生活區（4137 奇幻酒館主屋＋古石水井） ----
   placeGlb('cottage_b', buildTavern(), L.tavern[0], L.tavern[1], PX, 0, { scale: 1.25 }); boxObs(L.tavern[0], L.tavern[1], 4.6, 6.4);
-  place(buildTable(0xe0553c), -10.2, -8.6, 0, 1.0); place(buildTable(0x58a0e0), -10.2, -2.6, 0, 1.0);
+  place(buildTable(0xe0553c), -10.2, -8.6, 0, 1.0); place(buildTable(0x58a0e0), -10.0, -3.1, 0, 1.0);
   placeGlb('town_well', well(), L.well[0], L.well[1], 0, 1.1, { scale: 1.0 });
   const bed = (x, z, w, d) => { const p = [B(w, 0.22, d, 0xb0a89a, x, 0.11, z), B(w - 0.3, 0.26, d - 0.3, 0x6a8f3a, x, 0.13, z)]; for (let k = 0; k < 30; k++) p.push(part(new THREE.IcosahedronGeometry(0.08 + r() * 0.05, 0), [0xfff1f4, 0xffffff, 0xffe27a, 0xffb3c9][(r() * 4) | 0], x + (r() - .5) * (w - 0.6), 0.34, z + (r() - .5) * (d - 0.6))); const m = M(p); m.position.y = gh(x, z); g.add(m); boxObs(x, z, w, d); };
   bed(-14.6, 10.6, 3.2, 1.4); bed(-4.2, 10, 1.6, 3.2); bed(4.2, 10, 1.6, 3.2);
@@ -384,7 +384,7 @@ export function buildTownScenery({ gh, rng }) {
   place(fishStall(), 5.2, 15.4, Math.PI, 1.3);
   placeGlb('fishing_hut', null, 8.8, 16.5, -0.5, 2.4, { scale: 0.95 });
   placeGlb('pirate_boat', null, -8.5, 22.8, 0.4, 0, { scale: 0.9, yOffset: -0.25, emissive: 0x48382c, emissiveIntensity: 0.38 });
-  place(crates(), -3.6, 17.2, 0.2, 0.9); place(fishingNet(), -5.6, 15.2, 0.3, 0.6);
+  place(crates(), -4.4, 17.4, 0.2, 0.9); place(fishingNet(), -5.6, 15.2, 0.3, 0.6);
   placeGlb('lighthouse', lighthouse(), L.lighthouse[0], L.lighthouse[1], -0.4, 2.2, { scale: 0.85, emissive: 0x5c5246, emissiveIntensity: 0.48 });
   // ---- 西南：牧場 ----
   place(fenceRing(3.4), L.pasture[0], L.pasture[1], 0, 0);

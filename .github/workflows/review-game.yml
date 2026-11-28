@@ -41,7 +41,7 @@ jobs:
           git diff --exit-code -- game/index.html
       - name: Run logic tests
         if: matrix.suite == 'progression'
-        run: npm test
+        run: npm run gate && npm test
       - name: Install the Playwright browser
         run: npx playwright install --with-deps chromium
       - name: Run browser integration tests

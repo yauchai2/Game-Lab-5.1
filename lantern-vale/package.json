@@ -5,6 +5,8 @@
   "main": "index.js",
   "scripts": {
     "build": "node build.mjs",
+    "gate": "node scripts/preflight_gate.cjs",
+    "test:evolution": "node tests/combat_core_l1.cjs && node tests/game_feel_l2.cjs && node tests/affix_synergy_l3.cjs && node tests/balance_stress_l4.cjs",
     "test": "node tests/save_migration.cjs && node tests/flame_logic.cjs && node tests/lore_logic.cjs && node tests/wick_logic.cjs && node tests/audio_music.cjs && node tests/logic_verify.cjs && node tests/playtest_review.cjs && node tests/shards.cjs && node tests/playtest_gate.cjs && node tests/dev_tune_merge.cjs",
     "test:review": "npm run test:review:progression && npm run test:review:navigation && npm run test:review:puzzle && npm run test:review:multiplayer",
     "test:review:progression": "node tests/stability_browser.cjs && node tests/opening_rewards.cjs",
