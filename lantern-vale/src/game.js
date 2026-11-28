@@ -46,6 +46,7 @@ import { makeItem, itemLines, itemScore, RARITY, SLOTS, rollBoons, BOONS, tierIn
 import { activeMountDef, buildMountMesh } from './mounts.js';
 import { rollSoulDrop, activeSouls, soulTier, isMeleeWeapon } from './souls.js';
 import { recordQuestProgress } from './quests.js';
+import { ActionStateMachine, ACTION_STATES, computeOutgoingDamage, computeIncomingDamage } from './combat_core.js';
 import { ensureAtlas, computeAtlasSummary } from './atlas.js';
 import { initParts, resolveHitPart, damagePart, partStatusText } from './parts.js';
 import { SURFACE_DEFS, resolveSurfaceReaction, inferElement } from './elements.js';
@@ -389,7 +390,7 @@ export class Game {
       boons: [], skills: { slam: false, wisp: false }, cds: { atk: 0, action: 0, bolt: 0, roll: 0, slam: 0, wisp: 0 }, skillCds: [0, 0, 0, 0], hotbar: [],
       roll: 0, rollDir: new V3(), iframes: 0, flask: { charges: 1, max: 1, prog: 0 }, healOver: 0,
       statuses: { poison: 0, freeze: 0, chill: 0, burn: 0, shock: 0, overload: 0 }, statusTick: 0, castCombo: 0, castComboT: 0, prevVx: 0, prevVz: 0,
-      y: 0, vy: 0, air: false, climbing: false, gliding: false, wall: false, stamina: 100, lastLow: new V3(), stepT: 0, swing: 0, swingT: 0, swingCount: 0, inputBuf: null, galeBuff: false, wisps: [], wispT: 0, walkT: 0, kills: 0, dmgDealt: 0, stats: {},
+      y: 0, vy: 0, air: false, climbing: false, gliding: false, wall: false, stamina: 100, lastLow: new V3(), stepT: 0, swing: 0, swingT: 0, swingCount: 0, inputBuf: null, fsm: new ActionStateMachine(), galeBuff: false, wisps: [], wispT: 0, walkT: 0, kills: 0, dmgDealt: 0, stats: {},
     };
     p.equip.staff = makeItem(mulberry32(5), 0, 0, 'staff');
     const hl = this.meta.heirloom; if (hl) p.equip[hl.slot] = hl;
@@ -1475,14 +1476,23 @@ export class Game {
     const comboCrit = Math.min(22.5, (this.combo?.count || 0) * 1.5);
     const furyMul = (this.shrineBuffs?.fury || 0) > 0 ? 1.45 : 1;
     const wfx = this.player.wickFx;
-    let dmg = (s.baseDmg + s.addFire) * (1 + (s.dmgPct + (wfx?.dmgPct || 0)) / 100) * mult * furyMul * this.combatPace().damage;
     const random = this.ambushTrial ? this.rng : Math.random;
     const allowOpeningCrit = opts.allowOpeningCrit !== false;
     const forceCrit = allowOpeningCrit && (this.player.perfectCritT || 0) > 0;
-    const cp = effectiveCritProfile(s.crit + comboCrit + (wfx?.crit || 0), s.critMult, forceCrit);
-    const crit = forceCrit || random() * 100 < cp.chance;
-    if (crit) dmg *= cp.critMult / 100;
-    return { dmg: Math.round(dmg * (0.9 + random() * 0.2)), crit, fire };
+    const out = computeOutgoingDamage({
+      baseDmg: s.baseDmg,
+      flatBonus: s.addFire,
+      increasedPct: (s.dmgPct || 0) + (wfx?.dmgPct || 0),
+      moreMults: [furyMul, this.combatPace().damage],
+      skillMult: mult,
+      critChance: (s.crit || 0) + comboCrit + (wfx?.crit || 0),
+      critMult: s.critMult || 150,
+      forceCrit,
+      fire,
+      variance: 0.1,
+      rng: random,
+    });
+    return { dmg: out.dmg, crit: out.crit, fire: out.fire };
   }
   hitEnemy(e, hit, kx = 0, kz = 0, opts = {}) {
     if (e.openingHidden) return;
@@ -2010,27 +2020,28 @@ export class Game {
     if (air > 0.8 && !p.gliding) return;
     if (src && Math.abs(src.y - p.y) > 1.7 && air <= 0.8) return;
     if (this.recallT > 0) { this.recallT = 0; this.ui.toast('受到攻擊，回城中斷！', '#ff8a8a'); }
-    this.audio.sfx('hurt');
     const shockMul = p.statuses?.shock > 0 ? 1.2 : 1;
     const fieldLv = this.field > 0 ? (FIELDS[this.field]?.level || 1) : 0;
     const dangerMul = (fieldLv > 0 && (fieldLv - (this.meta?.p?.level || 1)) >= 6) ? 1.5 : 1;
-    const rawDmg = dmg * shockMul * dangerMul * (this.meta.has('fragile') ? 1.35 : 1);
     const resKey = statusKind === 'burn' ? 'resFire' : statusKind === 'freeze' ? 'resIce' : statusKind === 'shock' ? 'resLightning' : statusKind === 'poison' ? 'resPoison' : null;
     const elemRes = resKey ? (p.stats[resKey] || 0) : 0;
-    const armorMit = effectiveArmorMitigation((p.stats.armor || 0) + (p.wickFx?.armor || 0));
-    const afterArmor = rawDmg * (1 - armorMit);
-    dmg = Math.max(1, Math.round(afterArmor * (1 - elemRes / 100)));
-    if (p.partyWard > 0 && p.partyWardUntil > this.time && !this.dueling) {
-      const absorbed = Math.min(dmg - 1, p.partyWard);
-      p.partyWard -= absorbed;
-      dmg -= absorbed;
-    }
-    if (p.talentWard > 0 && p.talentWardUntil > this.time && !this.dueling) {
-      const absorbed = Math.min(dmg - 1, p.talentWard);
-      p.talentWard -= absorbed;
-      dmg -= absorbed;
-    }
-    if (this.runStats) this.runStats.dmgMitigated += Math.max(0, Math.round(rawDmg - dmg));
+    const hasPartyWard = p.partyWard > 0 && p.partyWardUntil > this.time && !this.dueling;
+    const hasTalentWard = p.talentWard > 0 && p.talentWardUntil > this.time && !this.dueling;
+    const inc = computeIncomingDamage({
+      rawDmg: dmg,
+      iframes: p.iframes,
+      invulnerable: !!p.fsm?.invulnerable,
+      moreTakenMults: [shockMul, dangerMul, this.meta.has('fragile') ? 1.35 : 1],
+      armor: (p.stats.armor || 0) + (p.wickFx?.armor || 0),
+      elemResPct: elemRes,
+      wards: [hasPartyWard ? p.partyWard : 0, hasTalentWard ? p.talentWard : 0],
+    });
+    if (inc.blocked) return;
+    this.audio.sfx('hurt');
+    if (hasPartyWard && inc.wardUsed[0]) p.partyWard -= inc.wardUsed[0];
+    if (hasTalentWard && inc.wardUsed[1]) p.talentWard -= inc.wardUsed[1];
+    dmg = inc.dmg;
+    if (this.runStats) this.runStats.dmgMitigated += inc.mitigated;
     this.ambushTrial?.playerHit(Math.min(dmg, p.hp), trialSource, trialAttack);
     p.hp -= dmg; p.iframes = 0.35;
     p.recoilPose = 0.18;
@@ -2368,6 +2379,7 @@ export class Game {
     const p = this.player;
     if (p.cds.atk > 0 || p.cds.action > 0 || p.roll > 0) {
       if (p.inputBuf?.kind !== 'roll') p.inputBuf = { kind: 'attack', t: 0.12 };
+      p.fsm?.bufferInput(ACTION_STATES.ATTACK);
       return;
     }
     const comboSpd = Math.min(18, (this.combo?.count || 0) * 1.2);
@@ -2756,6 +2768,7 @@ export class Game {
     const p = this.player, dir = this.aimDir();
     p.facing = Math.atan2(dir.x, dir.y);
     if (!isTrigger) {
+      p.fsm?.transition(ACTION_STATES.SKILL);
       p.combatT = 5.0;
       p.heroRig?.play('skill', { once: true, force: true, speed: 1.15 * this.combatPace().animation });
       if ((this.character?.job ?? 0) !== 4) this.gainClassRes(this.character?.job === 0 ? 22 : this.character?.job === 2 ? 34 : 1);
@@ -3252,6 +3265,7 @@ export class Game {
     }
     if (!this.ambushTrial) { p.stamina = Math.max(0, p.stamina - 18 * this.meta.staminaK); p.stamDelay = 0.55; }
     if (p.inputBuf?.kind === 'roll') p.inputBuf = null;
+    p.fsm?.transition(ACTION_STATES.ROLL);
     this.audio.sfx('roll');
     this.vfx?.spawnTwirlDash(p.pos.x, p.y, p.pos.z, 'wind');
     const mv = this.moveInput();
@@ -3498,6 +3512,7 @@ export class Game {
     const p = this.player, W = this.world;
     const g = W.gh(p.pos.x, p.pos.z);
     const want = mv.lengthSq() > 0.01;
+    p.fsm?.tick(dt, { moving: want, grounded: !p.air && !p.climbing });
     const maxStam = p.maxStamina || this.meta.maxStamina || 100;
     if (p.stamDelay > 0) p.stamDelay = Math.max(0, p.stamDelay - dt);
     // 支援攀爬至超高雲崖（最高落差 18.0m）
