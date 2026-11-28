@@ -621,7 +621,8 @@ export class Game {
         elite: !!e.elite, spawnIndex: e.spawnIndex, level: e.level, legendary: !!e.legendary,
       })),
       respawns: (this.respawns || []).map(r => ({ ...r })),
-      drops: this.drops.filter(d => d.kind === 'item').map(d => ({ x: d.g.position.x, z: d.g.position.z, item: d.item })),
+      drops: this.drops.filter(d => d.kind === 'item' && !d.taken && d.g?.position)
+        .map(d => ({ x: d.g.position.x, z: d.g.position.z, item: d.item })),
       campfires: (this.campfires || []).map(c => ({ x: c.x, y: c.y, z: c.z })),
       hiddenSpots: (this.spots || []).map((s, i) => !s.expeditionId && s.mesh?.visible === false ? i : -1).filter(i => i >= 0),
       playerPos: { x: this.player.pos.x, z: this.player.pos.z },

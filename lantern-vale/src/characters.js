@@ -1277,6 +1277,7 @@ export function bindCharacters(game) {
   // 允許遊戲內從設定頁一鍵返回 3D 選角／帳號登入畫面！
   game.ui.returnToCharSelect = () => {
     game.saveLogoutLocation?.();
+    game.saveFieldState?.();
     game.state = 'title';
     game.audio.setMusic('title');
     game.keys = {};
