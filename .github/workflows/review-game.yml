@@ -1,0 +1,54 @@
+name: Review Beaconfall
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: beaconfall-review-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  review:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: lantern-vale
+    env:
+      PORT: 18119
+      LV_GAME_URL: http://127.0.0.1:18119/
+      LV_CHROMIUM_CHANNEL: chromium
+      LV_DEV_LOGS: "0"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: lantern-vale/package-lock.json
+      - run: npm ci
+      - name: Build and check the committed game page
+        run: |
+          npm run build
+          git diff --exit-code -- game/index.html
+      - name: Run logic tests
+        run: npm test
+      - name: Install the Playwright browser
+        run: npx playwright install --with-deps chromium
+      - name: Run browser integration tests
+        run: |
+          node server/server.js > /tmp/beaconfall-review-server.log 2>&1 &
+          server_pid=$!
+          trap 'kill "$server_pid" 2>/dev/null || true' EXIT
+          curl --fail --silent --retry 12 --retry-connrefused "$LV_GAME_URL" --output /dev/null
+          npm run test:review
+      - name: Show server diagnostics on failure
+        if: failure()
+        run: |
+          if [ -f /tmp/beaconfall-review-server.log ]; then
+            tail -80 /tmp/beaconfall-review-server.log
+          fi

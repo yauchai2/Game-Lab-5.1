@@ -114,10 +114,10 @@ const { pathToFileURL } = require('node:url');
   g = mk(); assert.equal(F.markLanternLit(g, 3, 0), true); assert.equal(F.markLanternLit(g, 3, 0), false); assert.deepEqual(g.meta.p.litLanterns, ['3:0']);
 
   // ---- schema v3 ----
-  assert.equal(SAVE_SCHEMA_VERSION, 3);
+  assert.equal(SAVE_SCHEMA_VERSION, 4);
   const v1 = { level: 9, shards: 5, unlockedCps: { 1: [0, 2], 3: [0] } };
   const m1 = migrateProfile(v1);
-  assert.equal(m1.from, 1); assert.equal(m1.profile.schemaVersion, 3);
+  assert.equal(m1.from, 1); assert.equal(m1.profile.schemaVersion, SAVE_SCHEMA_VERSION);
   assert.deepEqual(m1.profile.flame, { v: null }); assert.deepEqual(m1.profile.litLanterns.sort(), ['1:0', '1:2', '3:0']);
   assert.equal(m1.profile.level, 9); assert.equal(m1.profile.shards, 5);
   const v2 = { schemaVersion: 2, level: 4, flame: null, litLanterns: ['2:0'], unlockedCps: { 2: [0, 1] }, loreFragments: ['a'] };

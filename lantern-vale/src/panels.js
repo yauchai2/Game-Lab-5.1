@@ -375,35 +375,40 @@ export function buildPanels(g) {
   let questTab = 'main';
   function renderQuest() {
     const sq = ensureStoryQuests(M.p);
-    title.textContent = '冒險任務手札';
+    title.textContent = '任務手札';
     const tabs = [
-      ['main', `📖 主線 (${sq.claimedMain.length}/${MAIN_QUESTS.length})`],
-      ['side', `🧭 趣味支線 (${sq.claimedSide.length}/${SIDE_QUESTS.length})`],
-      ['daily', '📋 今日委託'],
+      ['main', `主線 ${sq.claimedMain.length}/${MAIN_QUESTS.length}`],
+      ['side', `支線 ${sq.claimedSide.length}/${SIDE_QUESTS.length}`],
+      ['daily', '委託'],
     ];
-    let h = `<div class="panel-tabs">${tabs.map(([id, lb]) => `<button type="button" class="${id === questTab ? 'on' : ''}" data-qtab="${id}">${lb}</button>`).join('')}</div>`;
+    let h = `<div class="panel-tabs quest-tabs">${tabs.map(([id, lb]) => `<button type="button" class="${id === questTab ? 'on' : ''}" data-qtab="${id}" aria-pressed="${id === questTab}">${lb}</button>`).join('')}</div>`;
     const renderGoals = q => q.goals.map(gl => {
       const cur = Math.min(gl.need, Math.floor(goalProgress(M.p, gl.key)));
       const pct = Math.min(100, Math.round((cur / gl.need) * 100));
-      return `<div style="margin-top:4px"><small>${esc(gl.label)}：<b>${cur}/${gl.need}</b></small><div class="pbar"><i style="width:${pct}%"></i></div></div>`;
+      return `<div class="quest-goal"><span>${esc(gl.label)}</span><b>${cur}/${gl.need}</b><div class="pbar" aria-hidden="true"><i style="width:${pct}%"></i></div></div>`;
     }).join('');
     if (questTab === 'main') {
       const curMain = activeMainQuest(M.p);
       if (curMain) {
         const done = isQuestDone(M.p, curMain);
-        h += row(`<div><b>${esc(curMain.chapter)} · ${esc(curMain.title)}</b></div><small>${esc(curMain.desc)}</small>${renderGoals(curMain)}<small style="color:#a35b1c">獎勵：${esc(formatRewardText(curMain.reward))}</small>`,
-          `<button class="btn small" data-claim-story="main:${curMain.id}" ${done ? '' : 'disabled'}>${done ? '領取獎勵' : '進行中'}</button>`);
+        h += `<section class="quest-current" aria-labelledby="questCurrentTitle">
+          <div class="quest-chapter">${esc(curMain.chapter)}</div>
+          <h3 id="questCurrentTitle">${esc(curMain.title)}</h3>
+          <p>${esc(curMain.desc)}</p>${renderGoals(curMain)}
+          <div class="quest-reward"><small>${esc(formatRewardText(curMain.reward))}</small>
+          ${done ? `<span data-main-claim="${curMain.id}"></span>` : ''}</div>
+          </section>`;
       } else {
-        h += `<p class="psmall" style="margin:8px 0">🎉 全部六章星燈主線已完成！你已是燈谷的傳奇守燈人。</p>`;
+        h += '<p class="psmall">已完成全部六章主線。</p>';
       }
-      h += `<div class="phr"></div>`;
+      h += '<details class="quest-chapters"><summary>全部章節</summary>';
       for (const mq of MAIN_QUESTS) {
         const claimed = sq.claimedMain.includes(mq.id);
-        const isCur = curMain?.id === mq.id;
-        if (isCur) continue;
-        h += row(`<div><b>${esc(mq.chapter)} · ${esc(mq.title)}</b></div><small>${esc(mq.desc)}</small>`,
-          claimed ? `<span class="pdone">已完成 ✔</span>` : `<span class="psmall">待解鎖</span>`);
+        const current = curMain?.id === mq.id;
+        h += row(`<b>${esc(mq.chapter)} · ${esc(mq.title)}</b>`,
+          claimed ? '<span class="pdone">已完成</span>' : current ? '<span class="psmall">進行中</span>' : '<span class="psmall">待解鎖</span>');
       }
+      h += '</details>';
     } else if (questTab === 'side') {
       for (const q of SIDE_QUESTS) {
         const claimed = sq.claimedSide.includes(q.id);
@@ -422,9 +427,18 @@ export function buildPanels(g) {
       h += `<div class="phr"></div>` + row(`<div>貝殼商人的交換</div><small>10 枚貝殼 → 1 根金羽毛（體力上限 +20 且攀爬／滑翔／衝刺消耗 -6%）</small>`,
         `<button class="btn small" data-swap ${M.p.shells >= 10 ? '' : 'disabled'}>交換</button>`);
     }
-    h += `<div class="psmall" style="margin-top:8px">已累積：擊敗 ${M.p.kills} 隻 · 出發 ${M.p.runs} 次 · 最深 ${M.p.best.depth} 層 · 通關 ${M.p.best.wins} 次</div>`;
+    if (questTab === 'daily') h += `<div class="psmall" style="margin-top:8px">已累積：擊敗 ${M.p.kills} 隻 · 出發 ${M.p.runs} 次 · 最深 ${M.p.best.depth} 層 · 通關 ${M.p.best.wins} 次</div>`;
     body.innerHTML = h;
     body.querySelectorAll('[data-qtab]').forEach(b => b.onclick = () => { g.audio.sfx('ui'); questTab = b.dataset.qtab; render(); });
+    const mainClaim = body.querySelector('[data-main-claim]');
+    if (mainClaim) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'btn small on';
+      button.dataset.claimStory = 'main:' + mainClaim.dataset.mainClaim;
+      button.textContent = '領取獎勵';
+      mainClaim.replaceWith(button);
+    }
     body.querySelectorAll('[data-claim-story]').forEach(b => b.onclick = () => {
       const [kind, id] = b.dataset.claimStory.split(':');
       const res = claimStoryQuest(M.p, kind, id);

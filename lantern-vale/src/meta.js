@@ -32,8 +32,8 @@ function seeded(seed) { let s = [...seed].reduce((h, c) => (h * 33 + c.charCodeA
 export const DEFAULT_PROFILE = { ...progressDefaults, ...structuredClone(BEACONFALL_DEFAULTS), schemaVersion: SAVE_SCHEMA_VERSION, shards: 20, feathers: 0, shells: 0, heirloom: null, mods: [], quests: null, best: { depth: 0, wins: 0 }, kills: 0, runs: 0 };
 
 export function jobProfileKey(slot = 0, jobId = null) {
-  const base = slotKeys(slot).profileKey;
-  return Number.isInteger(jobId) ? `${base}_job_${jobId}` : base;
+  const keys = slotKeys(slot);
+  return keys.jobProfileKeys[jobId] ?? keys.profileKey;
 }
 
 export class Meta {
@@ -42,6 +42,7 @@ export class Meta {
     this.jobId = Number.isInteger(jobId) ? jobId : null;
     this.baseKey = temporary ? null : slotKeys(slot).profileKey;
     this.key = temporary ? null : jobProfileKey(slot, this.jobId);
+    this.loadedProfile = false;
     this.p = temporary ? structuredClone(DEFAULT_PROFILE) : this.load();
     this.runShards = 0;
     this.rollQuests();
@@ -54,10 +55,12 @@ export class Meta {
         const legacyStr = localStorage.getItem(this.baseKey);
         if (legacyStr) {
           const legacy = JSON.parse(legacyStr);
-          const legacyJob = Number.isInteger(legacy?.activeJob) ? legacy.activeJob : legacy?.puzzle?.initializedClass;
+          const appearance = JSON.parse(localStorage.getItem(slotKeys(this.slot).charKey) || 'null');
+          const legacyJob = legacy?.activeJob ?? legacy?.puzzle?.initializedClass ?? appearance?.job ?? 0;
           if (legacyJob === this.jobId) rawStr = legacyStr;
         }
       }
+      this.loadedProfile = !!rawStr;
       rawStr = rawStr || '{}';
       const { profile, migrated, from } = migrateProfile(JSON.parse(rawStr));
       if (migrated && rawStr !== '{}') { try { localStorage.setItem(this.key + '.bak_v' + from, rawStr); } catch (e) { /* ignore */ } }
@@ -76,6 +79,18 @@ export class Meta {
       }
       localStorage.setItem(this.key, JSON.stringify(this.p));
     } catch (e) { /* ignore */ }
+  }
+  saveLocation(location) {
+    this.p.lastLocation = location;
+    if (!this.key) return;
+    try {
+      const raw = localStorage.getItem(this.key);
+      if (!raw) return;
+      const saved = JSON.parse(raw);
+      if (JSON.stringify(saved.lastLocation) === JSON.stringify(location)) return;
+      saved.lastLocation = location;
+      localStorage.setItem(this.key, JSON.stringify(saved));
+    } catch { /* storage unavailable */ }
   }
   rollQuests() {
     const d = today(); if (this.p.quests && this.p.quests.day === d) return;

@@ -24,7 +24,7 @@ export const MAIN_QUESTS = [
     goals: [
       { key: 'kill', label: '擊敗野外魔物', need: 15 },
     ],
-    reward: { shards: 90, keystones: 1, coins: 80 },
+    reward: { shards: 90, keys: 1, coins: 80 },
   },
   {
     id: 'mq_4', chapter: '第四章', title: '屋舍秘聞',
@@ -43,7 +43,7 @@ export const MAIN_QUESTS = [
       { key: 'glide', label: '累積飛行滑行（公尺）', need: 120 },
       { key: 'elite', label: '擊敗精英魔物', need: 3 },
     ],
-    reward: { shards: 150, keystones: 2, coins: 140 },
+    reward: { shards: 150, keys: 2, coins: 140 },
   },
   {
     id: 'mq_6', chapter: '終章', title: '古樹鹿王之影',
@@ -193,7 +193,8 @@ export function recordQuestProgress(profile, ev, value = 1) {
 
 export function claimStoryQuest(profile, kind, id) {
   const sq = ensureStoryQuests(profile);
-  const list = kind === 'main' ? MAIN_QUESTS : SIDE_QUESTS;
+  if (kind !== 'main' && kind !== 'side') return null;
+  const list = kind === 'main' ? [activeMainQuest(profile)].filter(Boolean) : SIDE_QUESTS;
   const claimed = kind === 'main' ? sq.claimedMain : sq.claimedSide;
   const q = list.find(x => x.id === id);
   if (!q || claimed.includes(id) || !isQuestDone(profile, q)) return null;
@@ -202,7 +203,7 @@ export function claimStoryQuest(profile, kind, id) {
   if (r.shards) profile.shards = (profile.shards || 0) + r.shards;
   if (r.coins) profile.coins = (profile.coins || 0) + r.coins;
   if (r.feathers) profile.feathers = (profile.feathers || 0) + r.feathers;
-  if (r.keystones) profile.keystones = (profile.keystones || 0) + r.keystones;
+  if (r.keys) profile.keys = (profile.keys || 0) + r.keys;
   if (kind === 'main') sq.mainIdx = sq.claimedMain.length;
   return { quest: q, reward: r };
 }
@@ -212,6 +213,6 @@ export function formatRewardText(r = {}) {
   if (r.feathers) parts.push(`🪶金羽毛 +${r.feathers}`);
   if (r.shards) parts.push(`✦星砂 +${r.shards}`);
   if (r.coins) parts.push(`🪙金幣 +${r.coins}`);
-  if (r.keystones) parts.push(`🗝️鑰石 +${r.keystones}`);
+  if (r.keys) parts.push(`🗝️鑰石 +${r.keys}`);
   return parts.join(' · ');
 }

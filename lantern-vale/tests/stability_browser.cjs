@@ -1,0 +1,104 @@
+const assert = require('node:assert/strict');
+const path = require('node:path');
+const { chromium } = require('playwright');
+
+(async () => {
+  const browser = await chromium.launch({
+    channel: process.env.LV_CHROMIUM_CHANNEL || 'chrome',
+    args: process.env.LV_SOFTWARE_GL === '0' ? [] :
+      ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'],
+  });
+  try {
+    const narrow = process.env.LV_STABILITY_MOBILE === '1';
+    const page = await browser.newPage({
+      viewport: narrow ? { width: 390, height: 844 } : { width: 1280, height: 820 },
+      hasTouch: narrow, isMobile: narrow,
+    });
+    const errors = [];
+    page.on('pageerror', error => errors.push(error.message));
+    await page.goto(process.env.LV_GAME_URL || 'http://localhost:8080/');
+    await page.locator('#btnQuickStart').click();
+    await page.waitForFunction(() => __game.zone === 'town' && __game.state === 'play');
+    const key = await page.evaluate(() => {
+      const g = __game;
+      g.meta.p.level = 17;
+      g.meta.p.keys = 0;
+      g.meta.p.storyQuests = {
+        claimedMain: ['mq_1', 'mq_2'], claimedSide: [],
+        stats: { houses: [], kill: 15 },
+      };
+      g.meta.save();
+      localStorage.setItem('lv_profile_job_4', JSON.stringify({ level: 7 }));
+      return g.meta.key;
+    });
+    await page.locator('#dockQuest').click();
+    await page.getByRole('heading', { name: '星火試煉' }).waitFor();
+    await page.getByText('全部章節', { exact: true }).click();
+    await page.getByText('第四章 · 屋舍秘聞', { exact: true }).waitFor();
+    await page.getByText('全部章節', { exact: true }).click();
+    const shots = process.env.LV_STABILITY_SHOTS;
+    if (shots) await page.screenshot({ path: path.join(shots, narrow ? 'beaconfall-quest-mobile.png' : 'beaconfall-quest-review.png') });
+    await page.locator('[data-claim-story="main:mq_3"]').click();
+    await page.getByRole('heading', { name: '屋舍秘聞' }).waitFor();
+    assert.equal(await page.evaluate(key => JSON.parse(localStorage.getItem(key)).keys, key), 1);
+    await page.keyboard.press('Escape');
+
+    const landing = await page.evaluate(() => {
+      const g = __game;
+      const spot = g.spots.find(item => g.world.isWalk(item.x, item.z));
+      g.player.pos.set(spot.x, g.world.gh(spot.x, spot.z), spot.z);
+      g.enterInterior('lighthouse');
+      if (!g.interior) throw new Error('Missing lighthouse interior');
+      const saved = JSON.parse(localStorage.getItem(g.meta.key));
+      saved.coins += 7;
+      localStorage.setItem(g.meta.key, JSON.stringify(saved));
+      g.saveLogoutLocation();
+      if (JSON.parse(localStorage.getItem(g.meta.key)).coins !== saved.coins) {
+        throw new Error('Location autosave overwrote newer character progress');
+      }
+      return g.meta.p.lastLocation;
+    });
+    await page.reload();
+    await page.locator('#btnQuickStart').click();
+    await page.waitForFunction(() => __game.zone === 'town');
+    const restored = await page.evaluate(() => {
+      const g = __game;
+      g.player.cds.action = g.player.cds.atk = 0;
+      g.tryAttack();
+      return { x: g.player.pos.x, z: g.player.pos.z, keys: g.meta.p.keys, action: g.player.fsm.state };
+    });
+    assert.ok(Math.hypot(restored.x - landing.x, restored.z - landing.z) < 0.05, 'Reload returns to the exterior coordinates');
+    assert.equal(restored.keys, 1);
+    assert.equal(restored.action, 'ATTACK');
+    await page.evaluate(() => __game.ui.returnToCharSelect());
+    assert.equal(await page.evaluate(() => __game.state), 'title');
+    await page.locator('#btnAccount').click();
+    await page.locator('.account-tools summary').click();
+    await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+    await page.locator('#btnAcctExport').click();
+    await page.locator('#acctMsg').getByText('已複製存檔備份碼。').waitFor();
+    const backup = await page.evaluate(() => navigator.clipboard.readText());
+    assert.equal(Object.keys(JSON.parse(backup).slots[0].jobs).length, 2);
+    await page.locator('#btnDelChar').click();
+    await page.locator('#delCharJobs').getByText(/Lv.17/).waitFor();
+    await page.locator('#delCharJobs').getByText(/Lv.7/).waitFor();
+    if (shots) await page.screenshot({ path: path.join(shots, narrow ? 'beaconfall-slots-mobile.png' : 'beaconfall-slots-review.png') });
+    await page.keyboard.press('Escape');
+    await page.locator('#delCharModal').waitFor({ state: 'hidden' });
+    assert.ok(await page.evaluate(key => localStorage.getItem(key), key), 'Cancel preserves progress');
+    await page.locator('#btnDelChar').click();
+    await page.locator('#btnDelConfirm').click();
+    assert.equal(await page.evaluate(key => localStorage.getItem(key), key), null);
+    assert.equal(await page.evaluate(() => localStorage.getItem('lv_profile_job_4')), null);
+    await page.locator('#btnAcctImport').click();
+    await page.locator('#textDialog textarea').fill(backup);
+    await page.getByRole('button', { name: '還原角色欄位' }).click();
+    await page.locator('#textDialog').waitFor({ state: 'hidden' });
+    assert.equal(await page.evaluate(key => JSON.parse(localStorage.getItem(key)).level, key), 17);
+    assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('lv_profile_job_4')).level), 7);
+    assert.deepEqual(errors, []);
+    console.log('Passed quest reward, outdoor restore, live attack state, and multi-job slot delete.');
+  } finally {
+    await browser.close();
+  }
+})().catch(error => { console.error(error); process.exitCode = 1; });

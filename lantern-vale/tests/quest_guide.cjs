@@ -15,7 +15,7 @@ const { chromium } = require('playwright');
         reducedMotion: mobile ? 'reduce' : 'no-preference',
       });
       const errors = [];
-      page.on('pageerror', error => errors.push(error.message));
+      page.on('pageerror', error => errors.push(error.stack || error.message));
       const openTracker = () => mobile ? page.locator('#touchDetails').tap() : page.locator('#questTracker').click();
       const visibleGuide = () => page.waitForFunction(() => __game.questGuide.root?.visible && __game.questGuide.points.length > 1);
       const at = async position => page.evaluate(({ x, z }) => {
@@ -101,11 +101,11 @@ const { chromium } = require('playwright');
         g.castHotbar(0);
         return { autoInterval, buffered, recovery: p.cds.action, hp: boar.maxHp };
       });
-      assert.ok(pace.autoInterval > 0.9 && pace.buffered && pace.recovery >= 0.9 && pace.hp >= 90);
+      assert.ok(pace.autoInterval > 0.9 && pace.buffered && pace.recovery >= 0.9 && pace.hp === 67);
       await page.reload({ waitUntil: 'domcontentloaded' });
       await page.locator('#btnQuickStart').click();
-      await visibleGuide();
-      assert.match(await page.evaluate(() => __game.questGuide.target.label), /晨光草原/);
+      await page.waitForFunction(() => __game.zone === 'field:1' && __game.state === 'play');
+      assert.equal(await page.evaluate(() => __game.meta.p.opening.practice), 'spar');
       assert.deepEqual(errors, []);
       await page.close();
       console.log(`Quest guide OK (${mobile ? 'mobile / reduced motion' : 'desktop'})`);

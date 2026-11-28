@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { Meta } from './meta.js';
-import { getActiveAccount, listAccounts, loginAccount, registerAccount, logoutAccount, deleteCharacterSlot, slotKeys, slotHasData, getAccountSummary, exportAccountData, importAccountData } from './account.js';
+import { getActiveAccount, listAccounts, loginAccount, registerAccount, logoutAccount, deleteCharacterSlot, slotKeys, slotHasData, getSlotProgress, getAccountSummary, exportAccountData, importAccountData } from './account.js';
 import { CLASSES, ALL_GEMS, defaultPuzzle, ensurePuzzle } from './puzzle.js';
 import { CHAR_CATALOG, JOB_ARCHETYPES, normalizeCharacterLook, createModularHero, preloadAllCharacterAnims } from './char_rig.js';
 import { openTextDialog } from './ui_layers.js';
@@ -430,15 +430,11 @@ export function bindCharacters(game) {
     if (slotsSel) {
       slotsSel.innerHTML = '';
       for (let i = 0; i < 3; i++) {
-        const sk = slotKeys(i);
-        const savedChar = read(sk.charKey);
-        const savedProf = read(sk.profileKey);
-        const lvTag = savedProf?.level ? ` Lv.${savedProf.level}` : '';
-        const label = savedChar?.name
-          ? `${savedChar.name}${lvTag}`
-          : savedProf?.level
-            ? `旅人欄位 ${i + 1}${lvTag}`
-            : `旅人欄位 ${i + 1}（空）`;
+        const { character, jobs } = getSlotProgress(i);
+        const selected = jobs.find(job => job.job === character?.job) || jobs[0];
+        const label = character || selected
+          ? (character?.name || '旅人欄位 ' + (i + 1)) + (selected ? ' · Lv.' + selected.level : '')
+          : '旅人欄位 ' + (i + 1) + '（空）';
         slotsSel.add(new Option(label, i));
       }
       slotsSel.value = slot;
@@ -1108,7 +1104,7 @@ export function bindCharacters(game) {
     if (!bd) return;
     const has = slotHasData(slot);
     bd.disabled = !has;
-    bd.title = has ? '永久刪除此欄位角色存檔' : '目前欄位為空白存檔';
+    bd.title = has ? '刪除此欄位的所有職業進度' : '目前欄位沒有存檔';
   };
   const origSelectSlot = selectSlot;
   if (slotsSel) slotsSel.onchange = () => { origSelectSlot(); syncDelBtn(); };
@@ -1222,7 +1218,7 @@ export function bindCharacters(game) {
   $('btnAcctImport')?.addEventListener('click', () => {
     openTextDialog({
       title: '還原存檔',
-      description: '貼上先前匯出的備份碼。備份內有資料的角色欄位會覆蓋目前的存檔。',
+      description: '貼上先前匯出的備份碼。新版備份會還原所含欄位的全部職業。舊版備份會保留其他職業的進度。',
       value: '',
       action: '還原角色欄位',
       danger: true,
@@ -1244,14 +1240,17 @@ export function bindCharacters(game) {
       game.ui?.toast?.(`欄位 #${slot + 1} 目前已是空白角色，無需刪除`, '#ffd85a');
       return;
     }
-    const sk = slotKeys(slot);
-    const savedChar = read(sk.charKey);
-    const savedProf = read(sk.profileKey);
-    const cname = savedChar?.name || `旅人欄位 ${slot + 1}`;
-    const clsDef = CLASSES[clampIdx(savedChar?.job, CLASSES.length)] || CLASSES[0];
-    const lvStr = savedProf?.level ? `${clsDef.icon}${clsDef.name} · Lv.${savedProf.level} · 🪙${savedProf.coins || 0} · 💎${savedProf.shards || 0}` : `${clsDef.icon}${clsDef.name}`;
-    const info = $('delCharInfo');
-    if (info) info.textContent = `目標欄位：#${slot + 1} ${cname}（${lvStr}）`;
+    const { character, jobs } = getSlotProgress(slot);
+    $('delCharError').textContent = '';
+    $('delCharInfo').textContent = character?.name || '旅人欄位 ' + (slot + 1);
+    const list = $('delCharJobs');
+    list.replaceChildren(...jobs.map(({ job, level }) => {
+      const entry = document.createElement('li');
+      const cls = CLASSES.find(item => item.id === job);
+      entry.textContent = cls.name + ' · Lv.' + level;
+      return entry;
+    }));
+    list.hidden = !jobs.length;
     delModal.classList.remove('hide');
   };
   const closeDelModal = () => { $('delCharModal')?.classList.add('hide'); };
@@ -1260,7 +1259,10 @@ export function bindCharacters(game) {
   $('btnDelCancelTop')?.addEventListener('click', closeDelModal);
   $('delCharModal')?.addEventListener('click', e => { if (e.target === $('delCharModal')) closeDelModal(); });
   $('btnDelConfirm')?.addEventListener('click', () => {
-    deleteCharacterSlot(slot);
+    if (!deleteCharacterSlot(slot).ok) {
+      $('delCharError').textContent = '無法刪除存檔，請檢查瀏覽器儲存設定。';
+      return;
+    }
     game.zoneStates?.clear?.();
     if (game._companionMesh) { game.scene?.remove?.(game._companionMesh.root); game._companionMesh = null; }
     refreshSlotsUI(true);
@@ -1275,7 +1277,11 @@ export function bindCharacters(game) {
   // 允許遊戲內從設定頁一鍵返回 3D 選角／帳號登入畫面！
   game.ui.returnToCharSelect = () => {
     game.saveLogoutLocation?.();
-    game.meta?.save?.();
+    game.state = 'title';
+    game.audio.setMusic('title');
+    game.keys = {};
+    game.mouse.l = game.mouse.r = false;
+    game.clearTouchInput?.();
     game.net.disconnect();
     game.ui.closeSettings?.();
     inTownWardrobe = false;
@@ -1560,22 +1566,14 @@ export function bindCharacters(game) {
     game.toggleMount(true);
     game.slot = slot;
     const cls = CLASSES[selectedJob] || CLASSES[0];
+    const lastKey = game.meta?.key;
     game.meta = new Meta(slot, false, cls.id);
+    if (game.meta.key !== lastKey) game.zoneStates.clear();
     game.character = { ...activeSlotLook, job: cls.id };
     game.meta.p.activeJob = cls.id;
-    const isNew = !game.meta.p.puzzle || game.meta.p.puzzle.initializedClass !== cls.id;
-    if (isNew) {
-      game.meta.p.puzzle = null;
-      game.meta.p.weapon = cls.weapon;
-      game.meta.p.gear = {};
-    }
-    ensurePuzzle(game.meta.p, cls.id);
-    // 切換職業後強制清空並僅還原該職業專屬裝備，絕不殘留前一個職業的裝備與技能
-    if (game.player) {
-      game.player.equip = {};
-      game.restoreGear?.();
-      game.recalc?.();
-    }
+    if (!game.meta.loadedProfile) game.meta.p.weapon = cls.weapon;
+    const puzzle = ensurePuzzle(game.meta.p, cls.id);
+    puzzle.initializedClass = cls.id;
     game.meta.save();
     try {
       localStorage.setItem(key(slot), JSON.stringify({ ...game.character, name: game.playerName, hood: game.hoodIdx }));

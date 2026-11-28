@@ -98,6 +98,12 @@ export class ActionStateMachine {
       return true;
     }
 
+    return this.startAction(nextState, customTimeline);
+  }
+
+  // The game calls this after checking its existing input and cooldown rules.
+  startAction(nextState, customTimeline = null) {
+    if (this.isLocked()) return false;
     const baseTl = this.timelines[nextState];
     if (!baseTl) return false;
     const tl = customTimeline ? {

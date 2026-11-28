@@ -155,12 +155,12 @@ const { pathToFileURL } = require('node:url');
   assert.equal(W.wickMechFull({ player: {} }), null);
   assert.doesNotThrow(() => W.updateWick({ player: {} }, 0.1));
 
-  // ---- save: story choice is optional data, schema stays v3, old saves load ----
-  assert.equal(SAVE_SCHEMA_VERSION, 3);
+  // ---- save: story choice is optional data, old saves load ----
+  assert.equal(SAVE_SCHEMA_VERSION, 4);
   for (const v of [undefined, 2, 3]) {
     const old = migrateProfile({ schemaVersion: v, secondClass: 'bastion', level: 14 }).profile;
     assert.equal(old.secondClass, 'bastion', 'advanced class survives migration from v' + v);
-    assert.equal(old.schemaVersion, 3); assert.equal(old.vow, undefined, 'old saves have no vow and still get the right wick');
+    assert.equal(old.schemaVersion, SAVE_SCHEMA_VERSION); assert.equal(old.vow, undefined, 'old saves have no vow and still get the right wick');
     assert.equal(W.buildWick(0, old.secondClass).stanceId, 'bastion');
   }
   const prof = { level: 20, kills: 99, totalElites: 9, coins: 999, shards: 999, deeds: { perfectGather: 5, skyRing: 5, casts: 99, nightExplore: 1 }, visitedFields: [1, 2, 3, 4], bag: [], gemBag: [] };

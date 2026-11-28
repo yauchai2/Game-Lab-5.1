@@ -15,6 +15,7 @@ const { chromium } = require('playwright');
       await page.evaluate(() => {
         const game = __game;
         game.meta.p.level = 12;
+        game.meta.p.weapon = 'staff';
         game.meta.p.puzzle = {
           nextUid: 8, activePreset: 0, partyGem: null,
           presets: [[{ uid: 1, id: 'bolt', x: 1, y: 1, rot: 0 }, { uid: 2, id: 'slam', x: 3, y: 3, rot: 0 }], [], []],
