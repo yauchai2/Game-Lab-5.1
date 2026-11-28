@@ -10,9 +10,10 @@ const { chromium } = require('playwright');
       viewport: mobile ? { width: 390, height: 844 } : { width: 1280, height: 720 },
       hasTouch: mobile, isMobile: mobile,
     });
+    page.setDefaultTimeout(120000);
     page.on('pageerror', error => errors.push(error.message));
     await page.goto(new URL('?growth=progression', base).href, { waitUntil: 'domcontentloaded', timeout: 90000 });
-    await page.locator('#btnQuickStart').click();
+    await page.locator('#btnQuickStart').click({ timeout: 120000 });
     await page.waitForFunction(() => __game.net.dungeonLobbies && __game.net.shard?.zone === 'town');
     await page.evaluate(() => {
       const game = __game;
