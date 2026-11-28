@@ -47,6 +47,7 @@ import { activeMountDef, buildMountMesh } from './mounts.js';
 import { rollSoulDrop, activeSouls, soulTier, isMeleeWeapon } from './souls.js';
 import { recordQuestProgress } from './quests.js';
 import { ActionStateMachine, ACTION_STATES, computeOutgoingDamage, computeIncomingDamage } from './combat_core.js';
+import { resolveHitJuice, DirectionalShake, computeKnockbackVelocity, stepKnockback } from './game_feel.js';
 import { ensureAtlas, computeAtlasSummary } from './atlas.js';
 import { initParts, resolveHitPart, damagePart, partStatusText } from './parts.js';
 import { SURFACE_DEFS, resolveSurfaceReaction, inferElement } from './elements.js';
@@ -206,7 +207,7 @@ export class Game {
     this.vfx = new VfxEngine(this.scene, { lazy: true });
     this.keys = {}; this.mouse = { x: 0, y: 0, l: false, r: false }; this.aim = new V3();
     this.ray = new THREE.Raycaster(); this.plane = new THREE.Plane(new V3(0, 1, 0), 0);
-    this.state = 'title'; this.time = 0; this.shake = 0; this.hitstop = 0; this.hurtFlash = 0; this.fade = 0;
+    this.state = 'title'; this.time = 0; this.shake = 0; this.dirShake = new DirectionalShake(); this.hitstop = 0; this.hurtFlash = 0; this.fade = 0;
     if (typeof window !== 'undefined') {
       window.addEventListener('beforeunload', () => this.saveLogoutLocation?.());
       window.addEventListener('pagehide', () => this.saveLogoutLocation?.());
@@ -1630,15 +1631,24 @@ export class Game {
       this.dynEvent.growthContributed = true;
     }
     if (!opts.isDoT) {
-      // 加強打擊感：壓扁彈回（squash-and-stretch）、暴擊衝擊環、更強震動與頓幀
-      e.squash = hit.crit ? 0.36 : 0.22;
+      // L2 多重打擊反饋同步：30-60ms 微頓幀 + 受擊閃白 + 方向性螢幕微震 + 非線性動量擊退 + 音效粒子
+      const hdx = e.pos.x - p.pos.x, hdz = e.pos.z - p.pos.z;
+      const juice = resolveHitJuice({ crit: !!hit.crit, heavy: !!(opts.heavy || opts.stun), aerial: !!opts.aerial, hitDirX: hdx, hitDirZ: hdz });
+      e.flash = juice.hitFlash;
+      e.squash = juice.squash;
+      if (!opts.dungeonBot && !opts.isTrigger) {
+        this.hitstop = Math.max(this.hitstop, juice.hitstop);
+        this.dirShake?.impulse(juice.shakeDir.x, juice.shakeDir.z, juice.shakeIntensity);
+      }
       if (opts.dungeonBot) this.cueAt('hit', e.pos, 13, 0.57);
       else this.audio.sfx(hit.crit ? 'crit' : 'hit');
-      const kb = e.mitigation >= 0.2 ? 0.15 : 1.18;
-      e.knock.x += kx * kb; e.knock.z += kz * kb;
+      const kForce = Math.hypot(kx, kz);
+      if (kForce > 0.05) {
+        const kv = computeKnockbackVelocity({ dirX: kx, dirZ: kz, baseForce: kForce * 1.15, heavy: !!(e.elite || e.mitigation >= 0.2), boss: !!(e.type === 'stag' || e.isWorldBoss) });
+        e.knock.x += kv.x; e.knock.z += kv.z;
+      }
       if (hit.crit) {
-        this.hitstop = Math.max(this.hitstop, 0.055);
-        this.shake = Math.max(this.shake, 0.24);
+        this.shake = Math.max(this.shake, 0.14);
         if (p.realmRule?.burstOnCrit && !opts.isTrigger) {
           this.shockRing(e.pos.x, e.pos.z, 3.8, { dmg: Math.round(dmg * 0.55), crit: false, fire: false }, 0xd85cff, 0.45, { isTrigger: true });
           this.fx.burst(e.pos.x, e.pos.y + 0.9, e.pos.z, 12, { c: [0xd85cff, 0x6ef8ff, 0xffffff], s: 0.12, speed: 5.5, up: 3.5, life: 0.45 });
@@ -3641,7 +3651,9 @@ export class Game {
   tryJump() {
     const p = this.player;
     if (p.climbing) { p.climbing = false; p.air = true; p.vy = 7.4; p.stamina = Math.max(0, p.stamina - 8 * this.meta.staminaK); p.stamDelay = 0.45; this.audio.sfx('jump'); return; }
-    if (p.air || p.roll > 0) return;
+    const coyoteOk = !!(p.air && p.vy <= 0 && p.fsm?.canCoyoteJump());
+    if ((p.air && !coyoteOk) || p.roll > 0) return;
+    if (p.fsm) p.fsm.coyoteT = 0;
     if (!this.ambushTrial && p.stamina >= 6) { p.stamina = Math.max(0, p.stamina - 10 * this.meta.staminaK); p.stamDelay = 0.45; }
     const skyMul = (p.souls?.mobility?.id === 'skyray' ? 1.25 : 1) * (p.realmRule?.jumpMult || 1) * (p.terrainFx?.jumpBonus || 1);
     p.air = true; p.vy = (8.4 + (this.mount?.def?.jumpBonus || 0)) * skyMul; this.audio.sfx('jump');
@@ -5102,9 +5114,10 @@ export class Game {
       const replicatedChargeEnemy = (e.type === 'boar' || e.type === 'stag') && this.dungeon.followsEnemyAttack?.(e);
 
       // The leader applies knockback to enemies that share charge positions.
-      if (e.knock.lengthSq() > 0.01) {
-        if (!replicatedChargeEnemy) this.moveEntity(e.pos, e.knock.x * dt, e.knock.z * dt, e.r);
-        e.knock.multiplyScalar(Math.exp(-dt * 9));
+      if (e.knock.lengthSq() > 0.006) {
+        const kStep = stepKnockback(e.knock, dt);
+        if (!replicatedChargeEnemy) this.moveEntity(e.pos, kStep.dx, kStep.dz, e.r);
+        e.knock.x = kStep.nextX; e.knock.z = kStep.nextZ;
       }
       const follow = (s = 1) => {
         if (dist > 1.5 && W.flowDir(e.pos.x, e.pos.z, _flowV)) { mvx = _flowV.x * spd * s; mvz = _flowV.y * spd * s; }
@@ -6251,10 +6264,11 @@ export class Game {
     const dist = baseDist * (this.interior ? 1 : (this.camZoom || 1)) * (1 + (this.tide?.zoomBonus || 0)) * (1 - punch) * (dc?.dist ?? 1);
     const yaw = this.state === 'title' ? 0.45 : (this.camYaw ?? 0.62);
     const horiz = dist * preset.zK;
+    const dsh = this.dirShake ? this.dirShake.step(dt, !!this.settings.shake) : { ox: 0, oz: 0 };
     this.camera.position.set(
-      this.camPos.x + Math.sin(yaw) * horiz + (Math.random() - 0.5) * s,
+      this.camPos.x + Math.sin(yaw) * horiz + (Math.random() - 0.5) * s + dsh.ox,
       this.camY + dist * preset.yK,
-      this.camPos.z + Math.cos(yaw) * horiz + (Math.random() - 0.5) * s,
+      this.camPos.z + Math.cos(yaw) * horiz + (Math.random() - 0.5) * s + dsh.oz,
     );
     this.camera.lookAt(this.camPos.x, this.camY + (preset.fov >= 34 ? 0.5 : 0), this.camPos.z);
     this.sun.position.set(this.camPos.x - 12, 26, this.camPos.z + 8);
