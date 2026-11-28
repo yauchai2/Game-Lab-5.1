@@ -20,6 +20,14 @@ const CUE_INTERVAL = {
   enemyRelease: 0.10, enemyCast: 0.13, rustle: 0.2, flameGain: 0.4, flameSpend: 0.25,
   enterLight: 1.2, leaveLight: 1.2, dimIn: 0.6, dimOut: 0.6, xpGem: 0.045,
 };
+// 依實測 RMS／峰值動態校正各片段響度，消除切換地表或音效時的突兀爆音
+const CLIP_GAIN = {
+  leaf1: 1.30, leaf2: 1.55, mud: 1.35,
+  stone1: 0.45, wood1: 0.44, wood2: 0.62, sand: 0.56, gravel: 0.50,
+  water1: 0.36, water2: 0.52, ice1: 0.40, ice2: 0.34,
+  hoof1: 0.26, hoof2: 0.24,
+  cloth1: 0.48, cloth2: 0.48, windLoop: 0.55, horn: 0.45, roar: 0.55, growl: 0.45, impact: 0.58,
+};
 const choose = list => list[Math.floor(Math.random() * list.length)];
 
 export class Audio {
@@ -217,13 +225,14 @@ export class Audio {
     const now = this.ctx.currentTime;
     const safeRate = Math.max(0.94, Math.min(1.06, rate || 1));
     const playDur = Math.max(0.025, length / safeRate);
-    const fadeIn = Math.min(soft ? 0.014 : 0.008, playDur * 0.2);
-    const fadeOut = Math.min(soft ? 0.055 : 0.022, playDur * 0.42);
+    const fadeIn = Math.min(soft ? 0.018 : 0.012, playDur * 0.25);
+    const fadeOut = Math.min(soft ? 0.055 : 0.026, playDur * 0.42);
+    const normVol = Math.max(0.001, volume * (CLIP_GAIN[name] ?? 1));
     source.buffer = this.effects;
     source.playbackRate.value = safeRate;
     gain.gain.setValueAtTime(0.0001, now);
-    gain.gain.linearRampToValueAtTime(volume, now + fadeIn);
-    gain.gain.setValueAtTime(volume, now + Math.max(fadeIn, playDur - fadeOut));
+    gain.gain.linearRampToValueAtTime(normVol, now + fadeIn);
+    gain.gain.setValueAtTime(normVol, now + Math.max(fadeIn, playDur - fadeOut));
     gain.gain.linearRampToValueAtTime(0.0001, now + playDur);
     const dest = soft && this.stepBus ? this.stepBus : this.sfxBus;
     const stereo = pan === null ? null : this.ctx.createStereoPanner?.();

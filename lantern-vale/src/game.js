@@ -3564,7 +3564,6 @@ export class Game {
           p.stepT = 0;
           this.groundContact(force, true);
           if (vyBefore < -4) {
-            this.audio.sfx('land', force);
             if (p.souls?.mobility?.id === 'skyray' && isMeleeWeapon(this.meta.p.weapon) && (this._skyrayLandCd || 0) <= this.time) {
               this._skyrayLandCd = this.time + 2.4;
               this.shockRing(p.pos.x, p.pos.z, 3.4, this.rollDamage(0.95, false), 0x58d4f0, 0, { shock: 2.5, isTrigger: true });
