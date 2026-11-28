@@ -3445,14 +3445,14 @@ export class Game {
         return false;
       }
       const g = W.gh(cx, cz);
-      if (g > p.y + 0.55 && !p.climbing) { p.wall = true; p.wallH = Math.max(p.wallH || 0, g); return false; }
+      if (g > p.y + 1.05 && !p.climbing) { p.wall = true; p.wallH = Math.max(p.wallH || 0, g); return false; }
       return true;
     };
     const nx = pos.x + dx; if (dx && ok(nx + Math.sign(dx) * r * 0.6, pos.z)) pos.x = nx;
     const nz = pos.z + dz; if (dz && ok(pos.x, nz + Math.sign(dz) * r * 0.6)) pos.z = nz;
     for (const o of W.obstacles) {
-      if (Math.abs((o.h || 0) - p.y) > 1.3) continue;
-      const ox = pos.x - o.x, oz = pos.z - o.z, d = Math.hypot(ox, oz), m = o.r + r * 0.7;
+      if (Math.abs((o.h || 0) - p.y) > 1.5) continue;
+      const ox = pos.x - o.x, oz = pos.z - o.z, d = Math.hypot(ox, oz), m = o.r * 0.82 + r * 0.65;
       if (d < m && d > 0.001) { pos.x = o.x + ox / d * m; pos.z = o.z + oz / d * m; }
     }
     this.resolveBoxCollisions(pos, r, p.y, true);
@@ -3490,18 +3490,18 @@ export class Game {
     const want = mv.lengthSq() > 0.01;
     const maxStam = p.maxStamina || this.meta.maxStamina || 100;
     if (p.stamDelay > 0) p.stamDelay = Math.max(0, p.stamDelay - dt);
-    // 支援攀爬至超高雲崖（最高落差 13.5m）
-    if (p.wall && want && p.roll <= 0 && p.stamina > 4 && !p.climbing && g - p.y <= 13.5) { p.climbing = true; p.air = false; p.vy = 0; p.climbH = p.wallH; p.climbT = 0; this.audio.sfx('climb'); }
+    // 支援攀爬至超高雲崖（最高落差 18.0m）
+    if (p.wall && want && p.roll <= 0 && p.stamina > 4 && !p.climbing && g - p.y <= 18.0) { p.climbing = true; p.air = false; p.vy = 0; p.climbH = p.wallH; p.climbT = 0; this.audio.sfx('climb'); }
     p.gliding = false;
     if (p.climbing) {
-      p.stamina = Math.max(0, p.stamina - 34 * dt * this.meta.staminaK); p.stamDelay = 0.55; p.y += 4.2 * dt;
+      p.stamina = Math.max(0, p.stamina - 30 * dt * this.meta.staminaK); p.stamDelay = 0.55; p.y += 4.6 * dt;
       p.climbT = (p.climbT || 0) + dt; if (p.climbT > 0.22) { p.climbT = 0; this.audio.sfx('climb'); }
       if (p.y >= 7.0 && !this._highClimbRecorded) { this._highClimbRecorded = true; this.trackQuest('high_climb', 1); }
-      if (p.y >= Math.max(g, p.climbH) - 0.4) { p.climbing = false; p.air = true; p.vy = 4.6; this.audio.sfx('jump'); p.vel.x *= 3; p.vel.z *= 3; }
+      if (p.y >= Math.max(g, p.climbH) - 0.4) { p.climbing = false; p.air = true; p.vy = 4.8; this.audio.sfx('jump'); p.vel.x *= 3; p.vel.z *= 3; }
       else if (!want || p.stamina <= 0) { p.climbing = false; p.air = true; p.vy = 0; }
     } else if (!p.air) {
       if (g >= p.y) p.y += (g - p.y) * Math.min(1, dt * 25);
-      else if (p.y - g > 0.55) { p.air = true; p.vy = 0; }
+      else if (p.y - g > 0.85) { p.air = true; p.vy = 0; }
       else p.y = g;
       if (p.y < g) p.y = g - (g - p.y) * 0.5;
       if (p.y >= 7.0 && !this._highClimbRecorded) { this._highClimbRecorded = true; this.trackQuest('high_climb', 1); }
@@ -3513,7 +3513,7 @@ export class Game {
       const gravMul = p.realmRule?.gravityMult || 1;
       p.vy -= 24 * gravMul * dt;
       if (glide) {
-        const sink = p.souls?.mobility?.id === 'skyray' ? -0.95 : -1.15;
+        const sink = p.souls?.mobility?.id === 'skyray' ? -0.88 : -1.05;
         p.vy = Math.max(p.vy, sink * gravMul); p.stamina = Math.max(0, p.stamina - 16 * dt * this.meta.staminaK); p.stamDelay = 0.55; p.gliding = true;
         if (!this._glideOrigin) this._glideOrigin = { x: p.pos.x, z: p.pos.z, y: p.y };
         if (Math.random() < dt * 14) this.fx.emit(p.pos.x + (Math.random() - 0.5) * 0.7, p.y + 0.5, p.pos.z + (Math.random() - 0.5) * 0.7, { c: [0xdff6ff, 0xffe8a0], s: 0.08, g: -0.1, up: 0.2, life: 0.45 });
@@ -4674,7 +4674,7 @@ export class Game {
       }
       this.lampLight.distance = this.isNight ? 7.5 : 3.8;
       this._lampBoost = di.lampBoost;
-      const nightFactor = di.isNight ? 1 : clamp(((di.lampBoost || 0) - 0.25) / 0.75, 0, 1);
+      const nightFactor = di.isNight ? 1 : clamp(((di.lampBoost || 0.95) - 1.25) / 0.85, 0, 1);
       this.townFountain?.userData?.update?.(this.time, nightFactor);
       if (this.townLamps?.length) { for (const lp of this.townLamps) lp.userData?.update?.(this.time, nightFactor); }
       if (this.isNight && Math.random() < dt * 7) {

@@ -527,50 +527,53 @@ export class World {
           if (cell === 0) {
             T[k] = 0; RR[k] = 1.15; H[k] = -1.85;
           } else if (cell === 1) {
-            // 超低窪淺谷地（高於水面可步行探索）
-            T[k] = 1; RR[k] = 0.86; H[k] = -0.20;
+            // 超低窪淺谷地（高於水面可自由步行探索）
+            T[k] = 1; RR[k] = 0.86; H[k] = -0.14;
           } else if (cell === 2) {
             // 低地盆地平原
-            T[k] = 1; RR[k] = 0.48; H[k] = 0.08;
+            T[k] = 1; RR[k] = 0.48; H[k] = 0.12;
           } else if (cell === 3) {
             // 中層高台
-            T[k] = 2; RR[k] = 0.42; H[k] = 3.85;
+            T[k] = 2; RR[k] = 0.42; H[k] = 5.20;
           } else if (cell === 4) {
-            // 超高雲崖（攀爬登頂後可長距飛行滑行俯瞰低谷）
-            T[k] = 3; RR[k] = 0.36; H[k] = 9.60;
+            // 超高雲崖（遠望壯觀，透過寬闊盤山緩坡可慢慢走上山頂再長距滑翔）
+            T[k] = 3; RR[k] = 0.36; H[k] = 13.50;
           } else {
-            // cell === 5: 遺跡斷壁
-            T[k] = 3; RR[k] = 0.40; H[k] = 5.40;
+            // cell === 5: 遺跡高台石階
+            T[k] = 3; RR[k] = 0.40; H[k] = 6.20;
           }
         }
       }
-      // 溫和平滑陸地高度（僅在可通行陸地間平滑，讓 L1↔L2↔L3 形成順暢斜坡，同時維持外緣懸崖俐落）
+      // 寬闊盤山緩坡平滑（10 次迭代讓 L1↔L2↔L3 形成可徒步慢上的自然斜路，並保留山頂高聳感）
       const tmpH = new Float32Array(GW * GW);
-      for (let pass = 0; pass < 3; pass++) {
+      for (let pass = 0; pass < 10; pass++) {
         tmpH.set(H);
         for (let j = 1; j < GW - 1; j++) {
           for (let i = 1; i < GW - 1; i++) {
             const k = j * GW + i;
             const c = bpCell[k];
-            if (c < 2 || c > 4) continue;
-            let sum = H[k] * 2, wsum = 2;
+            if (c < 1 || c > 4) continue;
+            // 山頂核心點保持高海拔，讓高差壯觀同時邊緣自然展開為斜路
+            const isPeakCore = c === 4 && bpCell[k - 2] === 4 && bpCell[k + 2] === 4 && bpCell[k - GW * 2] === 4 && bpCell[k + GW * 2] === 4;
+            if (isPeakCore) { tmpH[k] = Math.max(H[k], 13.2); continue; }
+            let sum = H[k] * 1.6, wsum = 1.6;
             for (const nk of [k - 1, k + 1, k - GW, k + GW, k - GW - 1, k - GW + 1, k + GW - 1, k + GW + 1]) {
-              if (bpCell[nk] >= 2 && bpCell[nk] <= 4) { sum += H[nk]; wsum += 1; }
+              if (bpCell[nk] >= 1 && bpCell[nk] <= 4) { sum += H[nk]; wsum += 1; }
             }
             tmpH[k] = sum / wsum;
           }
         }
         H.set(tmpH);
       }
-      // 加上細微自然地形起伏（超高雲崖頂端額外疊加峰頂高度至約 11m）
+      // 加上細微自然地形起伏（超高雲崖峰頂最高約 15.2m）
       for (let k = 0; k < GW * GW; k++) {
         const c = bpCell[k];
         if (c >= 2 && c <= 4) {
           const x = -this.half + (k % GW) * this.res, z = -this.half + ((k / GW) | 0) * this.res;
-          H[k] += (N.n2(x * 0.12, z * 0.12) - 0.5) * (c === 4 ? 1.4 : 0.26) + (c === 4 ? 0.85 : 0);
+          H[k] += (N.n2(x * 0.12, z * 0.12) - 0.5) * (c === 4 ? 1.8 : 0.24) + (c === 4 ? 1.0 : 0);
         }
       }
-      // 可步行區域：所有淺溪/L1/L2/L3（避開深水/斷壁鄰接 1 格防卡牆）
+      // 放寬可步行區域：開放淺溪/L1/L2/L3 自由探索（僅避開深水直接邊緣）
       walk.fill(0);
       for (let j = 2; j < GW - 2; j++) {
         for (let i = 2; i < GW - 2; i++) {
@@ -578,7 +581,6 @@ export class World {
           const c = bpCell[k];
           if (c < 1 || c > 4) continue;
           if (bpCell[k - 1] === 0 || bpCell[k + 1] === 0 || bpCell[k - GW] === 0 || bpCell[k + GW] === 0) continue;
-          if (bpCell[k - 1] === 5 || bpCell[k + 1] === 5 || bpCell[k - GW] === 5 || bpCell[k + GW] === 5) continue;
           walk[k] = 1;
         }
       }
@@ -742,8 +744,25 @@ export class World {
         if (t === 0 || t === 1) {
           const base = 0.04 * nz;
           H[k] = lerp(-1.75, base, smooth(1.08, 0.97, rr));
-        } else if (t === 2) H[k] = 3.2 + nz * 0.45;
-        else H[k] = 7.8 + nz * 1.1;
+        } else if (t === 2) H[k] = 4.6 + nz * 0.45;
+        else H[k] = 11.2 + nz * 1.2;
+      }
+      // 城鎮與程序地圖高台斜坡平滑：保留城鎮中心平地 0m（不動任何屋舍擺位），讓北側高崖有自然斜路可徒步登頂
+      const tmpP = new Float32Array(GW * GW);
+      for (let pass = 0; pass < 6; pass++) {
+        tmpP.set(H);
+        for (let j = 1; j < GW - 1; j++) for (let i = 1; i < GW - 1; i++) {
+          const k = j * GW + i;
+          if (T[k] === 0) continue;
+          const x = -this.half + i * this.res, z = -this.half + j * this.res;
+          if (opts.town && Math.hypot(x, z) < 19.5) continue;
+          let sum = H[k] * 2, wsum = 2;
+          for (const nk of [k - 1, k + 1, k - GW, k + GW]) {
+            if (T[nk] >= 1) { sum += H[nk]; wsum += 1; }
+          }
+          tmpP[k] = sum / wsum;
+        }
+        H.set(tmpP);
       }
     }
 

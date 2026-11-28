@@ -136,10 +136,10 @@ function lampPost(seed = 0) {
     flame.visible = lit > 0.08;
     flame.scale.set(0.85 + lit * 0.35, (0.9 + lit * 0.45) * flicker, 0.85 + lit * 0.35);
     halo.visible = cone.visible = pool.visible = lit > 0.04;
-    haloMat.opacity = lit * 0.36 * flicker;
-    coneMat.opacity = lit * 0.15 * flicker;
-    poolMat.opacity = lit * 0.34 * flicker;
-    moteMat.opacity = lit * 0.85;
+    haloMat.opacity = lit * 0.28 * flicker;
+    coneMat.opacity = lit * 0.10 * flicker;
+    poolMat.opacity = lit * 0.16 * flicker;
+    moteMat.opacity = lit * 0.8;
     for (let i = 0; i < motes.length; i++) {
       const mt = motes[i];
       mt.mesh.visible = lit > 0.12;
