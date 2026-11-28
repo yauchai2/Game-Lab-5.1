@@ -3439,9 +3439,19 @@ export class Game {
       return;
     }
     const hoverWater = !!this.mount?.def?.hoverWater;
+    const airborne = !!(p.air || p.gliding);
+    const outerLimit = W.half - 2.5;
     const ok = (cx, cz) => {
+      if (Math.abs(cx) >= outerLimit || Math.abs(cz) >= outerLimit) {
+        if (airborne && (this._seaWindToastAt || 0) <= this.time) {
+          this._seaWindToastAt = this.time + 2.6;
+          this.ui.toast('🌊 外海強風將你輕柔吹回島嶼方向', '#8ce8ff');
+        }
+        return false;
+      }
       if (!W.isLand(cx, cz)) {
-        if (hoverWater && Math.abs(cx) < W.half - 2 && Math.abs(cz) < W.half - 2) return true;
+        // 空中／滑翔徹底取消岸邊空氣牆，可自由飛越海灣、溪流與峽谷
+        if (airborne || hoverWater) return true;
         return false;
       }
       const g = W.gh(cx, cz);
@@ -3506,7 +3516,7 @@ export class Game {
       if (p.y < g) p.y = g - (g - p.y) * 0.5;
       if (p.y >= 7.0 && !this._highClimbRecorded) { this._highClimbRecorded = true; this.trackQuest('high_climb', 1); }
       if (!p.sprinting && (p.stamDelay || 0) <= 0) p.stamina = Math.min(maxStam, p.stamina + (this.interior ? 55 : 26) * dt);
-      if (p.y < 0.7) p.lastLow.set(p.pos.x, 0, p.pos.z);
+      if (W.isLand(p.pos.x, p.pos.z)) p.lastLow.set(p.pos.x, p.y, p.pos.z);
     }
     if (p.air && !p.climbing) {
       const glide = ((this.keys[' '] || (this.touchInput?.glide && this.canUseTouchControls())) && p.vy < 0 && p.stamina > 0 && p.roll <= 0);
@@ -3563,10 +3573,25 @@ export class Game {
           }
         }
       }
+      // 外海柔風迴流：飛近最外緣海域時溫柔吹回，取代生硬空氣牆
+      const windEdge = W.half - 5.5;
+      if (Math.abs(p.pos.x) > windEdge) p.vel.x -= Math.sign(p.pos.x) * 10 * dt;
+      if (Math.abs(p.pos.z) > windEdge) p.vel.z -= Math.sign(p.pos.z) * 10 * dt;
     }
     this.audio.setGlide(p.gliding);
     p.pos.y = p.y;
-    if (p.y < -0.1 && !W.isLand(p.pos.x, p.pos.z)) { p.pos.x = p.lastLow.x; p.pos.z = p.lastLow.z; p.y = W.gh(p.pos.x, p.pos.z); }
+    // 飛越海域若體力耗盡落水：濺起水花並由海浪送回最近安全起飛岸點（不扣血）
+    if (p.y <= -0.15 && !W.isLand(p.pos.x, p.pos.z)) {
+      this.audio.sfx('splash');
+      this.fx.burst(p.pos.x, 0.05, p.pos.z, 18, { c: [0x7ae8ff, 0xffffff, 0xb8f2ff], s: 0.14, speed: 4.5, up: 4.2, life: 0.65 });
+      p.air = false; p.gliding = false; p.climbing = false; p.vy = 0; this._glideOrigin = null;
+      p.stamina = Math.max(12, p.stamina - 15);
+      p.pos.x = p.lastLow.x; p.pos.z = p.lastLow.z; p.y = W.gh(p.pos.x, p.pos.z); p.pos.y = p.y;
+      if ((this._splashToastAt || 0) <= this.time) {
+        this._splashToastAt = this.time + 2.0;
+        this.ui.toast('🌊 落入深海！海浪將你送回最近的安全岸邊', '#7ae8ff');
+      }
+    }
   }
   toggleMount(forceOff = false) {
     if (!forceOff && (this.state !== 'play' || this.interior || this.sailing)) {
