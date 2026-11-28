@@ -370,72 +370,195 @@ export function startGatherMini(g, spot, onFinish) {
   raf = requestAnimationFrame(step);
 }
 
-// ======================== 7. 可進入的室內房屋場景 ========================
-export function buildInterior(g, kind) {
+// ======================== 7. 可進入的室內房屋場景（全城鎮 11 棟建築皆有專屬佈置與彩蛋） ========================
+export const INTERIOR_META = {
+  home:          { title: '旅人小屋 · 室內', floor: 0xa5744e, wall: 0xf3e2c0, rug: 0x4f8a7e, W: 8.5, D: 7.2, fireColor: 0xffa83a, npcCol: [0x6a6ad0, 0x4a4aa0, 0xffd27a] },
+  tavern:        { title: '楓之酒館 · 室內', floor: 0x8d5b3c, wall: 0xedd6b0, rug: 0xb5483a, W: 11,  D: 9,   fireColor: 0xff9b38, npcCol: [0xc060b0, 0x904488, 0xffd27a] },
+  guild_hall:    { title: '公會鐘樓大廳 · 室內', floor: 0x7c5a44, wall: 0xeadbc0, rug: 0xc8483c, W: 12,  D: 9.5, fireColor: 0xffc048, npcCol: [0xd48a3c, 0x8f5624, 0xfff0b8] },
+  blacksmith:    { title: '鐵匠工坊 · 室內', floor: 0x6b605c, wall: 0xd4c2aa, rug: 0x9e3d2e, W: 9.5, D: 8,   fireColor: 0xff6220, npcCol: [0x9e4232, 0x5c2c24, 0xffb870] },
+  fishing_hut:   { title: '漁夫海景小屋 · 室內', floor: 0x9d7a56, wall: 0xe6e8d8, rug: 0x3b86a8, W: 8.5, D: 7.2, fireColor: 0xffb858, npcCol: [0x3d7aa8, 0x2a5478, 0xffe29c] },
+  lighthouse:    { title: '海岸天文燈塔 · 觀星閣', floor: 0x686e82, wall: 0xdce4f0, rug: 0x3b4d8a, W: 9,   D: 9,   fireColor: 0x7ae8ff, npcCol: [0x5b6ec8, 0x38468a, 0x9be8ff] },
+  alchemy_shop:  { title: '草藥鍊金小舖 · 室內', floor: 0x7d6552, wall: 0xe8e4c8, rug: 0x5c9658, W: 8.5, D: 7.5, fireColor: 0x74e890, npcCol: [0x58a868, 0x387048, 0xc8ff9c] },
+  library_house: { title: '星燈藏書閣 · 室內', floor: 0x82583c, wall: 0xf0e0c0, rug: 0x6c4c96, W: 9.5, D: 8,   fireColor: 0xffd078, npcCol: [0x7a58b8, 0x4c347a, 0xffe4a0] },
+  bakery_house:  { title: '暖爐烘焙坊 · 室內', floor: 0xa87c54, wall: 0xf7e8cc, rug: 0xd87c42, W: 8.5, D: 7.2, fireColor: 0xff9438, npcCol: [0xe0844a, 0xa8582c, 0xfff0c0] },
+  music_house:   { title: '風鈴樂器工坊 · 室內', floor: 0x9a724c, wall: 0xefe6d4, rug: 0x4d929c, W: 8.5, D: 7.2, fireColor: 0xffe07a, npcCol: [0x4c9ea8, 0x2c6870, 0xfff4b0] },
+  curio_house:   { title: '古董奇物收藏室 · 室內', floor: 0x6d524c, wall: 0xe2d2c0, rug: 0x8e4c7c, W: 8.5, D: 7.5, fireColor: 0xd088ff, npcCol: [0x9e58a8, 0x64346c, 0xffd8f8] },
+};
+
+export function buildInterior(g, kind = 'home') {
+  const meta = INTERIOR_META[kind] || INTERIOR_META.home;
   const grp = new THREE.Group();
-  const isTavern = kind === 'tavern';
-  const W = isTavern ? 11 : 8, D = isTavern ? 9 : 7;
-  // 木地板與溫馨牆面
+  const W = meta.W, D = meta.D;
   const parts = [
-    part(new THREE.BoxGeometry(W, 0.25, D), isTavern ? 0x8d5b3c : 0xa5744e, 0, -0.12, 0),
-    part(new THREE.BoxGeometry(W + 0.4, 3.2, 0.35), 0xf3e2c0, 0, 1.6, -D / 2),
-    part(new THREE.BoxGeometry(0.35, 3.2, D), 0xebd4aa, -W / 2, 1.6, 0),
-    part(new THREE.BoxGeometry(0.35, 3.2, D), 0xebd4aa, W / 2, 1.6, 0),
-    // 地毯
-    part(new THREE.BoxGeometry(W * 0.52, 0.04, D * 0.45), isTavern ? 0xb5483a : 0x4f8a7e, 0, 0.03, 0.2),
-    // 門口墊子（走出回燈谷鎮）
+    part(new THREE.BoxGeometry(W, 0.25, D), meta.floor, 0, -0.12, 0),
+    part(new THREE.BoxGeometry(W + 0.4, 3.2, 0.35), meta.wall, 0, 1.6, -D / 2),
+    part(new THREE.BoxGeometry(0.35, 3.2, D), meta.wall, -W / 2, 1.6, 0),
+    part(new THREE.BoxGeometry(0.35, 3.2, D), meta.wall, W / 2, 1.6, 0),
+    part(new THREE.BoxGeometry(W * 0.54, 0.04, D * 0.46), meta.rug, 0, 0.03, 0.2),
     part(new THREE.BoxGeometry(2.0, 0.05, 0.9), 0xd8a85a, 0, 0.04, D / 2 - 0.55),
-    // 壁爐
     part(new THREE.BoxGeometry(1.9, 2.2, 0.8), 0x8d837d, -W / 2 + 1.5, 1.1, -D / 2 + 0.5),
     part(new THREE.BoxGeometry(1.1, 0.9, 0.5), 0x342422, -W / 2 + 1.5, 0.45, -D / 2 + 0.72),
   ];
-  if (isTavern) {
-    // 酒館吧檯與酒桶
+
+  // 可愛小橘貓／小光精靈模型助手
+  const addCat = (x, z, col = 0xf29f4b) => {
+    parts.push(
+      part(new THREE.BoxGeometry(0.42, 0.26, 0.54), col, x, 0.16, z),
+      part(new THREE.BoxGeometry(0.32, 0.28, 0.3), col, x, 0.32, z + 0.22),
+      part(new THREE.ConeGeometry(0.07, 0.14, 4), col, x - 0.1, 0.5, z + 0.22),
+      part(new THREE.ConeGeometry(0.07, 0.14, 4), col, x + 0.1, 0.5, z + 0.22),
+    );
+  };
+
+  const spots = [
+    { kind: 'exit_house', label: '推門回到燈谷鎮', x: 0, z: D / 2 - 0.6, top: 2.0 },
+  ];
+
+  if (kind === 'tavern') {
     parts.push(
       part(new THREE.BoxGeometry(4.4, 1.0, 0.9), 0x6b4530, 1.6, 0.5, -D / 2 + 1.5),
       part(new THREE.CylinderGeometry(0.35, 0.35, 0.85, 8), 0x9a643d, 3.9, 0.42, -D / 2 + 1.0),
       part(new THREE.BoxGeometry(1.8, 0.7, 1.2), 0x7a4c33, -2.5, 0.35, 1.2),
+      part(new THREE.CylinderGeometry(0.22, 0.24, 0.45, 8), 0xd85a4a, 3.2, 1.22, -D / 2 + 1.5), // 幸運籤筒
+    );
+    spots.push(
+      { kind: 'guild', label: '與酒館老闆娘楓管理公會／副本', x: 1.6, z: -D / 2 + 1.9, top: 2.4 },
+      { kind: 'interior_fortune', label: '搖動酒館幸運籤筒（每日運勢＋祝福）', x: 3.3, z: -D / 2 + 2.1, top: 2.2 },
+      { kind: 'interior_tea', label: '品嚐熱楓糖茶（回復體力＋移速祝福）', x: -2.5, z: 1.2, top: 2.0 },
+      { kind: 'rest_time', label: '在壁爐旁小酌休息（回滿並切換晝夜）', x: -W / 2 + 1.5, z: -D / 2 + 1.5, top: 2.2 },
+    );
+  } else if (kind === 'guild_hall') {
+    parts.push(
+      part(new THREE.BoxGeometry(3.2, 0.9, 2.0), 0x6b4a34, 0, 0.45, -0.4), // 戰略沙盤桌
+      part(new THREE.BoxGeometry(2.8, 0.12, 1.6), 0x6da864, 0, 0.94, -0.4),
+      part(new THREE.CylinderGeometry(0.65, 0.9, 1.1, 10), 0xd8b454, 3.8, 2.1, -D / 2 + 1.6), // 懸掛黃銅大鐘
+      part(new THREE.BoxGeometry(1.8, 2.0, 0.55), 0x5c3e2c, -2.2, 1.0, -D / 2 + 0.5), // 榮譽獎盃櫃
+    );
+    spots.push(
+      { kind: 'guild', label: '公會戰略沙盤（任務與副本管理）', x: 0, z: 0.7, top: 2.2 },
+      { kind: 'interior_bell', label: '拉響公會大鐘（獲得鐘聲護佑）', x: 3.8, z: -D / 2 + 2.0, top: 2.6 },
+      { kind: 'interior_trophy', label: '檢視英雄榮譽櫃（領取星砂激勵）', x: -2.2, z: -D / 2 + 1.3, top: 2.4 },
+    );
+  } else if (kind === 'blacksmith') {
+    parts.push(
+      part(new THREE.BoxGeometry(1.4, 0.85, 0.75), 0x4a4d55, 0.2, 0.42, -0.5), // 鐵砧
+      part(new THREE.BoxGeometry(2.4, 1.8, 0.45), 0x6a442e, 2.8, 0.9, -D / 2 + 0.5), // 兵器架
+      part(new THREE.CylinderGeometry(0.55, 0.65, 0.8, 8), 0x42688a, -1.6, 0.4, 0.8), // 淬火水桶
+    );
+    spots.push(
+      { kind: 'forge', label: '鍛造大師精煉爐（裝備強化）', x: -W / 2 + 1.6, z: -D / 2 + 1.6, top: 2.3 },
+      { kind: 'interior_anvil', label: '試揮鐵錘敲打鐵砧（迸發火花＋小驚喜）', x: 0.2, z: 0.2, top: 2.0 },
+      { kind: 'workshop', label: '開啟工坊兵器藍圖', x: 2.6, z: -D / 2 + 1.4, top: 2.3 },
+    );
+  } else if (kind === 'fishing_hut') {
+    parts.push(
+      part(new THREE.BoxGeometry(2.2, 0.75, 1.2), 0x7b583a, 1.8, 0.38, -1.2), // 貝殼標本桌
+      part(new THREE.CylinderGeometry(0.5, 0.45, 0.65, 10), 0x3b3d44, -1.5, 0.32, 0.8), // 海味燉鍋
+      part(new THREE.CylinderGeometry(0.14, 0.14, 0.45, 8), 0x7ae8ff, 2.3, 0.95, -1.2), // 漂流瓶
+    );
+    spots.push(
+      { kind: 'interior_stew', label: '品嚐鮮魚燉鍋（生命、法力與體力全滿）', x: -1.5, z: 0.8, top: 2.0 },
+      { kind: 'interior_bottle', label: '打開神祕漂流瓶（拾獲貝殼與旅人筆記）', x: 1.8, z: -0.4, top: 2.1 },
+    );
+  } else if (kind === 'lighthouse') {
+    parts.push(
+      part(new THREE.CylinderGeometry(0.8, 1.0, 1.2, 10), 0xd8c89e, 0, 0.6, -1.4), // 星象儀基座
+      part(new THREE.OctahedronGeometry(0.55, 0), 0x7ae8ff, 0, 1.8, -1.4), // 發光水晶燈芯
+      part(new THREE.CylinderGeometry(0.14, 0.22, 1.3, 8), 0xc89b44, 2.6, 1.2, -1.5, 0.4, 0, -0.5), // 黃銅星海望遠鏡
+      part(new THREE.BoxGeometry(1.1, 0.65, 0.7), 0xa86c36, -2.5, 0.32, 0.9), // 高塔密藏寶箱
+    );
+    spots.push(
+      { kind: 'interior_telescope', label: '透過星海望遠鏡眺望燈谷全景', x: 2.5, z: -0.7, top: 2.3 },
+      { kind: 'interior_lighthouse_chest', label: '開啟燈塔密藏寶箱（首探贈金羽毛！）', x: -2.5, z: 0.9, top: 2.0 },
+      { kind: 'rest_time', label: '調節星燈燈芯（切換晝夜天色）', x: 0, z: -0.4, top: 2.4 },
+    );
+  } else if (kind === 'alchemy_shop') {
+    parts.push(
+      part(new THREE.CylinderGeometry(0.68, 0.56, 0.78, 10), 0x3b4048, 0, 0.4, -0.6), // 大鍊金坩堝
+      part(new THREE.CylinderGeometry(0.58, 0.58, 0.08, 10), 0x62f29c, 0, 0.8, -0.6),
+      part(new THREE.BoxGeometry(2.2, 1.9, 0.45), 0x6e4a34, 2.4, 0.95, -D / 2 + 0.5), // 藥草架
+    );
+    const sprite = new THREE.Mesh(new THREE.OctahedronGeometry(0.24, 0), new THREE.MeshBasicMaterial({ color: 0xa8ff9c }));
+    sprite.position.set(2.3, 1.25, 0.8);
+    grp.add(sprite);
+    spots.push(
+      { kind: 'interior_brew', label: '攪拌草藥大坩堝（調配隨機祝福藥劑）', x: 0, z: 0.2, top: 2.1 },
+      { kind: 'interior_pet', label: '輕觸發光藥草小精靈（互動彩蛋）', x: 2.3, z: 0.8, top: 2.0 },
+    );
+  } else if (kind === 'library_house') {
+    parts.push(
+      part(new THREE.BoxGeometry(2.4, 2.2, 0.5), 0x643e2a, -0.2, 1.1, -D / 2 + 0.5),
+      part(new THREE.BoxGeometry(2.4, 2.2, 0.5), 0x643e2a, 2.6, 1.1, -D / 2 + 0.5),
+      part(new THREE.BoxGeometry(2.0, 0.75, 1.1), 0x7d5238, 0.5, 0.38, 0.6), // 閱讀長桌
+    );
+    spots.push(
+      { kind: 'interior_book', label: '翻閱《燈谷古史》（領悟經驗與傳聞）', x: 0.5, z: 1.2, top: 2.0 },
+      { kind: 'codex', label: '查閱怪物與裝備大百科', x: 2.5, z: -D / 2 + 1.4, top: 2.3 },
+    );
+  } else if (kind === 'bakery_house') {
+    parts.push(
+      part(new THREE.BoxGeometry(2.4, 0.85, 0.95), 0x8a5c3a, 1.5, 0.42, -1.2), // 麵包櫃檯
+      part(new THREE.SphereGeometry(0.28, 8, 6), 0xe8a84a, 1.1, 0.96, -1.2), // 蜂蜜麵包
+      part(new THREE.SphereGeometry(0.25, 8, 6), 0xd88e3c, 1.9, 0.95, -1.2),
+    );
+    addCat(-2.2, 1.1, 0xf29f4b);
+    spots.push(
+      { kind: 'interior_bread', label: '試吃剛出爐的蜂蜜麵包（體力回滿＋暖胃祝福）', x: 1.5, z: -0.3, top: 2.1 },
+      { kind: 'interior_pet', label: '撫摸偷香的小橘貓「麵團」（互動彩蛋）', x: -2.2, z: 1.1, top: 1.8 },
+    );
+  } else if (kind === 'music_house') {
+    parts.push(
+      part(new THREE.BoxGeometry(2.2, 0.72, 0.85), 0x8d5e3c, 1.2, 0.36, -1.0), // 木琴台
+      part(new THREE.BoxGeometry(1.8, 0.14, 0.5), 0xffd26a, 1.2, 0.78, -1.0),
+      part(new THREE.CylinderGeometry(0.35, 0.35, 0.12, 8), 0x7ae8ff, -2.0, 2.2, 0.6), // 懸掛風鈴
+    );
+    spots.push(
+      { kind: 'interior_music', label: '敲奏星谷木琴（悅耳樂音＋律動移速祝福）', x: 1.2, z: -0.2, top: 2.1 },
+      { kind: 'interior_chime', label: '輕撥青藍風鈴（回復法力與體力）', x: -2.0, z: 0.6, top: 2.3 },
+    );
+  } else if (kind === 'curio_house') {
+    parts.push(
+      part(new THREE.CylinderGeometry(0.45, 0.55, 0.85, 8), 0x5c3c52, 0.4, 0.42, -0.6), // 占卜台
+      part(new THREE.SphereGeometry(0.36, 10, 8), 0xd89cff, 0.4, 1.18, -0.6), // 水晶球
+      part(new THREE.BoxGeometry(1.8, 1.6, 0.5), 0x6b4530, 2.5, 0.8, -D / 2 + 0.5), // 奇物展櫃
+    );
+    spots.push(
+      { kind: 'interior_fortune', label: '觸碰占卜水晶球（窺見命運預言＋隨機祝福）', x: 0.4, z: 0.2, top: 2.2 },
+      { kind: 'interior_curio', label: '端詳遠古星盤羅盤（領取小驚喜）', x: 2.4, z: -D / 2 + 1.4, top: 2.2 },
     );
   } else {
-    // 旅人小屋床鋪、書架與烹飪鍋
+    // 旅人小屋（home）
     parts.push(
       part(new THREE.BoxGeometry(1.5, 0.55, 2.3), 0x7a4c33, 2.5, 0.28, -1.6),
       part(new THREE.BoxGeometry(1.35, 0.28, 1.7), 0xe8734a, 2.5, 0.65, -1.35),
       part(new THREE.BoxGeometry(1.25, 0.22, 0.45), 0xfff8e4, 2.5, 0.68, -2.4),
       part(new THREE.BoxGeometry(1.4, 2.0, 0.45), 0x6b4530, 0.2, 1.0, -D / 2 + 0.4),
     );
+    addCat(-2.4, 1.2, 0xf2a854);
+    spots.push(
+      { kind: 'home', label: '家園升級、料理與轉職', x: 0.2, z: -D / 2 + 1.5, top: 2.4 },
+      { kind: 'ascend', label: '向星燈導師進行二轉覺醒', x: -1.8, z: -1.0, top: 2.4 },
+      { kind: 'interior_pet', label: '撫摸窗邊呼嚕小橘貓（回復體力＋彩蛋）', x: -2.4, z: 1.2, top: 1.8 },
+      { kind: 'rest_time', label: '在床鋪休息（回滿狀態並切換晝夜）', x: 2.5, z: -1.3, top: 2.2 },
+    );
   }
+
   const mesh = new THREE.Mesh(mergeGeometries(parts), toonMat({ vertexColors: true }));
   mesh.receiveShadow = true; mesh.castShadow = true;
   grp.add(mesh);
 
-  const fire = new THREE.Mesh(new THREE.ConeGeometry(0.32, 0.55, 5), new THREE.MeshBasicMaterial({ color: 0xffa83a }));
+  const fire = new THREE.Mesh(new THREE.ConeGeometry(0.32, 0.55, 5), new THREE.MeshBasicMaterial({ color: meta.fireColor }));
   fire.position.set(-W / 2 + 1.5, 0.35, -D / 2 + 0.8);
   grp.add(fire);
-  const fl = new THREE.PointLight(0xffa048, 2.4, 9, 1.4);
+  const fl = new THREE.PointLight(meta.fireColor, 2.4, 10, 1.4);
   fl.position.set(-W / 2 + 1.5, 1.2, -D / 2 + 1.2);
   grp.add(fl);
 
-  // 室內 NPC
-  const npc = buildPlayer(isTavern ? 0xc060b0 : 0x6a6ad0, isTavern ? 0x904488 : 0x4a4aa0, 0xffd27a);
+  const [c1, c2, c3] = meta.npcCol;
+  const npc = buildPlayer(c1, c2, c3);
   npc.root.scale.setScalar(1.25);
-  npc.root.position.set(isTavern ? 1.6 : 0.2, 0, isTavern ? -D / 2 + 0.7 : -D / 2 + 1.3);
+  npc.root.position.set(kind === 'tavern' ? 1.6 : 0.2, 0, kind === 'tavern' ? -D / 2 + 0.7 : -D / 2 + 1.3);
   grp.add(npc.root);
 
-  const spots = [
-    { kind: 'exit_house', label: '推門回到燈谷鎮', x: 0, z: D / 2 - 0.6, top: 2.0 },
-  ];
-  if (isTavern) {
-    spots.push(
-      { kind: 'guild', label: '與酒館老闆娘楓管理公會／副本', x: 1.6, z: -D / 2 + 1.7, top: 2.4 },
-      { kind: 'rest_time', label: '在壁爐旁小酌休息（回滿並切換晝夜）', x: -W / 2 + 1.5, z: -D / 2 + 1.5, top: 2.2 },
-    );
-  } else {
-    spots.push(
-      { kind: 'home', label: '家園升級、料理與轉職', x: 0.2, z: -D / 2 + 1.5, top: 2.4 },
-      { kind: 'ascend', label: '向星燈導師進行二轉覺醒', x: -2.0, z: -1.0, top: 2.4 },
-      { kind: 'rest_time', label: '在床鋪休息（回滿狀態並切換晝夜）', x: 2.5, z: -1.3, top: 2.2 },
-    );
-  }
-  return { kind, group: grp, halfW: W / 2 - 0.7, halfD: D / 2 - 0.7, spots, fire, fireLight: fl };
+  return { kind, title: meta.title, group: grp, halfW: W / 2 - 0.7, halfD: D / 2 - 0.7, spots, fire, fireLight: fl };
 }

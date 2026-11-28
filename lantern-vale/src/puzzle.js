@@ -1004,6 +1004,10 @@ export function bindPuzzleUI(g) {
     inspected = null;
     hoverCell = null;
     clearPreview();
+    const devOn = !!g.dev?.on;
+    if (pack) { pack.hidden = !devOn; pack.disabled = !devOn; }
+    const purposeRow = settings?.querySelector('#pzBuildPurpose')?.closest('label, div');
+    if (purposeRow) purposeRow.hidden = !devOn;
     modal.querySelector('.pz-unlock').textContent = `${unlockedCount(level())}/36 格 · ${skills.length}/${activeLimit(level())} 招 · 每招最多 ${supportLimit(level())} 輔助`;
     modal.querySelector('.pz-coins').textContent = `🪙 ${g.meta.p.coins}`;
 
@@ -1306,7 +1310,9 @@ export function bindPuzzleUI(g) {
     const links = skills.reduce((sum, skill) => sum + skill.mod.supports.length, 0);
     report(skills.length ? `已排入 ${skills.length} 招，建立 ${links} 個輔助連結` : '背包沒有目前可用的主動寶石。', skills.length ? 'ok' : '');
   }
+  g.ui.refreshPuzzle = () => { if (g.ui.puzzleOpen) render(); };
   pack.onclick = () => {
+    if (!g.dev?.on) { report('一鍵堆砌僅限開發模式使用', 'error'); return; }
     cancel();
     const pz = puzzle();
     const purpose = settings.querySelector('#pzBuildPurpose').value;

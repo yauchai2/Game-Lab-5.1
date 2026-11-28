@@ -19,6 +19,7 @@ import { questNavigationTarget } from './map_navigation.js';
 import { MEADOW_CAVE, meadowCaveProgress } from './meadow_cave.js';
 import { commitCharacterReward, openingStep, openingSupport, recordOpeningEvent } from './opening.js';
 import { MEADOW_TIERS, availableExpeditions, expeditionRoute, meadowExpedition, meadowStage, startMeadowExpedition, claimMeadowReward, syncMeadowExpedition } from './expedition.js';
+import { MAIN_QUESTS, SIDE_QUESTS, ensureStoryQuests, goalProgress, isQuestDone, activeMainQuest, claimStoryQuest, formatRewardText } from './quests.js';
 
 const $ = id => document.getElementById(id);
 const esc = t => String(t).replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
@@ -371,22 +372,72 @@ export function buildPanels(g) {
       + (!questNavigationTarget(g) ? '<p>到達任務區域後即可追蹤目標。</p>' : '');
   }
 
+  let questTab = 'main';
   function renderQuest() {
-    title.textContent = '任務布告欄 · 今日委託';
-    const claimable = M.p.quests.list.filter(q => !q.claimed && q.have >= q.need).length;
-    let h = claimable >= 2 ? `<div style="text-align:right;margin-bottom:6px"><button class="btn small" data-claim-all>✦ 一鍵領取全部 (${claimable})</button></div>` : '';
-    M.p.quests.list.forEach((q, i) => {
-      const done = q.have >= q.need, r = M.questReward(q);
-      h += row(`<div>${esc(M.questText(q))}</div><div class="pbar"><i style="width:${Math.min(100, q.have / q.need * 100)}%"></i></div><small>${q.have}/${q.need} · 獎勵 ✦${r}</small>`,
-        q.claimed ? `<span class="pdone">已領取 ✔</span>` : `<button class="btn small" data-claim="${i}" ${done ? '' : 'disabled'}>領取</button>`);
-    });
-    h += `<div class="phr"></div>` + row(`<div>貝殼商人的交換</div><small>10 枚貝殼 → 1 根金羽毛（攀爬與滑翔的體力消耗永久減少 8%，可疊加）</small>`,
-      `<button class="btn small" data-swap ${M.p.shells >= 10 ? '' : 'disabled'}>交換</button>`);
-    h += `<div class="psmall">已累積：擊敗 ${M.p.kills} 隻 · 出發 ${M.p.runs} 次 · 最深 ${M.p.best.depth} 層 · 通關 ${M.p.best.wins} 次</div>`;
+    const sq = ensureStoryQuests(M.p);
+    title.textContent = '冒險任務手札';
+    const tabs = [
+      ['main', `📖 主線 (${sq.claimedMain.length}/${MAIN_QUESTS.length})`],
+      ['side', `🧭 趣味支線 (${sq.claimedSide.length}/${SIDE_QUESTS.length})`],
+      ['daily', '📋 今日委託'],
+    ];
+    let h = `<div class="panel-tabs">${tabs.map(([id, lb]) => `<button type="button" class="${id === questTab ? 'on' : ''}" data-qtab="${id}">${lb}</button>`).join('')}</div>`;
+    const renderGoals = q => q.goals.map(gl => {
+      const cur = Math.min(gl.need, Math.floor(goalProgress(M.p, gl.key)));
+      const pct = Math.min(100, Math.round((cur / gl.need) * 100));
+      return `<div style="margin-top:4px"><small>${esc(gl.label)}：<b>${cur}/${gl.need}</b></small><div class="pbar"><i style="width:${pct}%"></i></div></div>`;
+    }).join('');
+    if (questTab === 'main') {
+      const curMain = activeMainQuest(M.p);
+      if (curMain) {
+        const done = isQuestDone(M.p, curMain);
+        h += row(`<div><b>${esc(curMain.chapter)} · ${esc(curMain.title)}</b></div><small>${esc(curMain.desc)}</small>${renderGoals(curMain)}<small style="color:#a35b1c">獎勵：${esc(formatRewardText(curMain.reward))}</small>`,
+          `<button class="btn small" data-claim-story="main:${curMain.id}" ${done ? '' : 'disabled'}>${done ? '領取獎勵' : '進行中'}</button>`);
+      } else {
+        h += `<p class="psmall" style="margin:8px 0">🎉 全部六章星燈主線已完成！你已是燈谷的傳奇守燈人。</p>`;
+      }
+      h += `<div class="phr"></div>`;
+      for (const mq of MAIN_QUESTS) {
+        const claimed = sq.claimedMain.includes(mq.id);
+        const isCur = curMain?.id === mq.id;
+        if (isCur) continue;
+        h += row(`<div><b>${esc(mq.chapter)} · ${esc(mq.title)}</b></div><small>${esc(mq.desc)}</small>`,
+          claimed ? `<span class="pdone">已完成 ✔</span>` : `<span class="psmall">待解鎖</span>`);
+      }
+    } else if (questTab === 'side') {
+      for (const q of SIDE_QUESTS) {
+        const claimed = sq.claimedSide.includes(q.id);
+        const done = isQuestDone(M.p, q);
+        h += row(`<div><b>[${esc(q.tag)}] ${esc(q.title)}</b></div><small>${esc(q.desc)}</small>${claimed ? '' : renderGoals(q)}<small style="color:#a35b1c">獎勵：${esc(formatRewardText(q.reward))}</small>`,
+          claimed ? `<span class="pdone">已領取 ✔</span>` : `<button class="btn small" data-claim-story="side:${q.id}" ${done ? '' : 'disabled'}>${done ? '領取獎勵' : '進行中'}</button>`);
+      }
+    } else {
+      const claimable = M.p.quests.list.filter(q => !q.claimed && q.have >= q.need).length;
+      h += claimable >= 2 ? `<div style="text-align:right;margin-bottom:6px"><button class="btn small" data-claim-all>✦ 一鍵領取全部 (${claimable})</button></div>` : '';
+      M.p.quests.list.forEach((q, i) => {
+        const done = q.have >= q.need, r = M.questReward(q);
+        h += row(`<div>${esc(M.questText(q))}</div><div class="pbar"><i style="width:${Math.min(100, q.have / q.need * 100)}%"></i></div><small>${q.have}/${q.need} · 獎勵 ✦${r}</small>`,
+          q.claimed ? `<span class="pdone">已領取 ✔</span>` : `<button class="btn small" data-claim="${i}" ${done ? '' : 'disabled'}>領取</button>`);
+      });
+      h += `<div class="phr"></div>` + row(`<div>貝殼商人的交換</div><small>10 枚貝殼 → 1 根金羽毛（體力上限 +20 且攀爬／滑翔／衝刺消耗 -6%）</small>`,
+        `<button class="btn small" data-swap ${M.p.shells >= 10 ? '' : 'disabled'}>交換</button>`);
+    }
+    h += `<div class="psmall" style="margin-top:8px">已累積：擊敗 ${M.p.kills} 隻 · 出發 ${M.p.runs} 次 · 最深 ${M.p.best.depth} 層 · 通關 ${M.p.best.wins} 次</div>`;
     body.innerHTML = h;
+    body.querySelectorAll('[data-qtab]').forEach(b => b.onclick = () => { g.audio.sfx('ui'); questTab = b.dataset.qtab; render(); });
+    body.querySelectorAll('[data-claim-story]').forEach(b => b.onclick = () => {
+      const [kind, id] = b.dataset.claimStory.split(':');
+      const res = claimStoryQuest(M.p, kind, id);
+      if (res) {
+        M.save(); g.recalc(); g.audio.sfx('perfect');
+        g.ui.toast(`🎉 任務完成「${res.quest.title}」！${formatRewardText(res.reward)}`, '#ffd85a');
+        g.ui.syncCornerDock?.();
+      }
+      render();
+    });
     body.querySelectorAll('[data-claim]').forEach(b => b.onclick = () => { const r = M.claim(+b.dataset.claim); if (r) { g.audio.sfx('exit'); g.ui.toast(`委託完成！星砂 +${r}`, '#ffe08a'); } render(); });
     const ca = body.querySelector('[data-claim-all]'); if (ca) ca.onclick = () => { let tot = 0; M.p.quests.list.forEach((q, i) => { if (!q.claimed && q.have >= q.need) tot += M.claim(i) || 0; }); if (tot) { g.audio.sfx('perfect'); g.ui.toast(`全部委託領取完成！星砂 +${tot}`, '#ffe08a'); } render(); };
-    const sw = body.querySelector('[data-swap]'); if (sw) sw.onclick = () => { if (M.p.shells >= 10) { M.p.shells -= 10; M.p.feathers++; M.save(); g.audio.sfx('exit'); g.ui.toast('換到一根金羽毛！', '#ffd23a'); } render(); };
+    const sw = body.querySelector('[data-swap]'); if (sw) sw.onclick = () => { if (M.p.shells >= 10) { M.p.shells -= 10; M.p.feathers++; M.save(); g.recalc(); g.audio.sfx('exit'); g.ui.toast('換到一根金羽毛！體力上限與省力提升', '#ffd23a'); } render(); };
   }
 
   function renderForge() {

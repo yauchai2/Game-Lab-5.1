@@ -324,7 +324,7 @@ export function installHoverSystem(game) {
       return { title: `🪪 ${g.playerName || '旅人'}`, key: `${rk.rank}級 · ⚔️${p?.combatPower || 100}` };
     }
     if (el.closest?.('#pcFeather')) {
-      return { title: '🪶 體力羽毛', key: `${Math.round(p?.stamina || 0)}/100`, body: `金羽毛 ×${pr.feathers || 0}` };
+      return { title: '🪶 體力羽毛', key: `${Math.round(p?.stamina || 0)}/${Math.round(p?.maxStamina || 100)}`, body: `金羽毛 ×${pr.feathers || 0}（每根體力上限 +20、攀爬／滑翔／衝刺消耗 -6%）` };
     }
     if (el.closest?.('#pcard .pc-row.hp')) {
       return { title: `❤️ ${Math.ceil(p?.hp || 0)}/${S.maxHp || 62}`, key: '點擊喝藥', chips: [`🛡${S.armor || 0}%`, `💚+${S.regen || 0}/s`], accent: '#ff6a7a' };

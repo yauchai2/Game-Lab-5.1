@@ -149,7 +149,8 @@ export class StatusCard {
   }
 
   drawFeathers(p) {
-    const c = this.fx2, n = clamp(p.stamina / 20, 0, 5), show = p.stamina < 99.5 || p.air || p.climbing;
+    const maxS = p.maxStamina || 100;
+    const c = this.fx2, n = clamp((p.stamina / maxS) * 5, 0, 5), show = p.stamina < maxS - 0.5 || p.air || p.climbing || p.sprinting;
     this.ftC.style.opacity = show ? 1 : 0;
     c.clearRect(0, 0, this.ftC.width, this.ftC.height);
     const full = Math.floor(n + 1e-4);

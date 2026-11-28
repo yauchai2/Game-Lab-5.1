@@ -1820,5 +1820,37 @@ const createGuild = require('../server/guild.cjs');
     lp.userData.update(1.0, 1.0);
   }
 
-  console.log('ALL 65 LOGIC, WEAPON-SKILL-LOCK-SOUL-BALANCE-FOUNTAIN-LAMPS, CHARACTER-JOURNAL-UI, CORNER-DOCK-UI, JOB-ISOLATION-LOGOUT-WEAPON-NONBLOCK-STARTER-BALANCE, MOBILE-P1-P2-UIUX, MOBILE-P0-UIUX, P2-BALANCE-OVERHAUL, MELEE-RANGED-SPATIAL, P1-BALANCE-OVERHAUL, P0-BALANCE-OVERHAUL, WHOLE-MAP-VIRTUAL-MMO-M12, VIRTUAL-MMO-PLAYERS-M11, CRISP-PIXEL-UI-SYSTEM, VFX-100PCT-UTILIZATION, MMORPG-ENDGAME-POTENTIAL-TOWER-PARTY-EVENTS-OFFLINE, MMORPG-LIVING-WORLD-BOSS-LIFE-RUNES-TITLES-DAILY, MMORPG-PROGRESSION-OVERHAUL, GEAR-LEVEL-GATES-TIER-MATS, ACCOUNT-LOGIN-DELETE-CHAR, MONSTER-MATS-CRAFT-RESIST, MMORPG-6-PILLARS, HARDCORE-MMO-SCARCITY, CREATOR-OCEAN-INTERACT, V6-FIELD-POI-BOSS, DIORAMA-D1-D4, VFX-SKILL-REWORK-V1-V6, UI-UNIFIED-U4B, CHAR-C6-TOON-ANIM, CHAR-REWORK-C1-C5, FUZZ-QA-36, MMO-M10-PORTALS-CRAFT-KILLSWITCH, MMO-M9-SAFETY-KILLSWITCH, MMO-M8-ROLES-FEAST-GPU, MMO-M7-SOUL-AWAKEN-GPU-FIX, MMO-M6-SPIRE-MENTOR-LIGHTHOUSE, MMO-M5-FERRY-REVIEW, MMO-M4-OVERHAUL, MMO-M3-FEAST-TAX, MMO-M2-HOTSPOTS, MMO-M1, PROGRESSION-B2, ICONS-U3, DIFFICULTY-B1, AUTOPILOT, TERRAIN-FX, V5-BLUEPRINTS, EMBER-TIDE, SALVAGE, AUTO-EQUIP, AUTO-BUILD, COMBAT-PARTS-ELEMENTS, BUILD-OVERHAUL, ART, SHRINES, SHEEP, MOUNTS, TIERS, COLLISION-SYNTHESIS, CODEX, FLUID-VIAL, MULTI-SHAPE BAG, I18N, PIER & GUILD SERVER CHECKS PASSED');
+  // 66. Extreme Terrain & Long Gliding, Stamina Feathers, Spacebar Focus Fix, Dev-Only Auto-Pack, Story Quests & All 11 Town Interiors
+  const questsMod = await import(src('quests.js'));
+  assert.equal(questsMod.MAIN_QUESTS.length, 6, '6 Main Story Quest chapters defined');
+  assert.equal(questsMod.SIDE_QUESTS.length, 6, '6 Side Quests defined');
+  const qProf = { coins: 0, shards: 0, feathers: 0, keystones: 0 };
+  questsMod.recordQuestProgress(qProf, 'enter_house', 'home');
+  questsMod.recordQuestProgress(qProf, 'enter_house', 'tavern');
+  questsMod.recordQuestProgress(qProf, 'enter_house', 'lighthouse');
+  const mq1Done = questsMod.recordQuestProgress(qProf, 'wish', 1);
+  assert.ok(mq1Done.some(q => q.id === 'mq_1'), 'Main Quest Chapter 1 completes after 3 houses + 1 fountain wish');
+  const mq1Claim = questsMod.claimStoryQuest(qProf, 'main', 'mq_1');
+  assert.ok(mq1Claim && qProf.feathers === 1 && qProf.shards === 40 && qProf.coins === 30, 'Claiming mq_1 grants feathers, shards & coins');
+  assert.equal(questsMod.activeMainQuest(qProf)?.id, 'mq_2', 'Active main quest advances to Chapter 2');
+  const sqGlideDone = questsMod.recordQuestProgress(qProf, 'glide', 65);
+  assert.ok(sqGlideDone.some(q => q.id === 'sq_glide') && sqGlideDone.some(q => q.id === 'mq_2'), 'Gliding 65m completes both mq_2 and sq_glide');
+  const mTest = new metaMod.Meta(0, true);
+  assert.equal(mTest.maxStamina, 100, 'Base maxStamina is 100 with 0 feathers');
+  mTest.p.feathers = 3;
+  assert.equal(mTest.maxStamina, 160, '3 golden feathers expand maxStamina to 160');
+  const worldAliveMod = await import(src('world_alive.js'));
+  const interiorKinds = Object.keys(worldAliveMod.INTERIOR_META);
+  assert.equal(interiorKinds.length, 11, 'All 11 town building interiors defined in INTERIOR_META');
+  for (const kind of interiorKinds) {
+    const built = worldAliveMod.buildInterior(null, kind);
+    assert.ok(built && built.spots.some(s => s.kind === 'exit_house') && built.spots.length >= 3, `Interior ${kind} builds with exit + interactive spots`);
+  }
+  const townDoors = townSc.spots.filter(s => s.kind.startsWith('enter_'));
+  assert.ok(townDoors.length >= 9, 'buildTownScenery registers >= 9 enterable town doors (plus home & tavern = 11)');
+  const puzzleSrcCheck = fs.readFileSync(path.join(__dirname, '..', 'src', 'puzzle.js'), 'utf8');
+  assert.ok(puzzleSrcCheck.includes('pack.hidden = !devOn') && puzzleSrcCheck.includes('if (!g.dev?.on)'), 'One-click auto-pack #pzAuto restricted to Dev Mode');
+  assert.ok(gameSrcDrops.includes("e.code === 'Space'") && gameSrcDrops.includes('e.target.blur?.()'), 'Spacebar focus-blur guard wired in game.js');
+
+  console.log('ALL 66 LOGIC, TERRAIN-GLIDE-STAMINA-SPACE-DEVAUTO-QUESTS-11INTERIORS, WEAPON-SKILL-LOCK-SOUL-BALANCE-FOUNTAIN-LAMPS, CHARACTER-JOURNAL-UI, CORNER-DOCK-UI, JOB-ISOLATION-LOGOUT-WEAPON-NONBLOCK-STARTER-BALANCE, MOBILE-P1-P2-UIUX, MOBILE-P0-UIUX, P2-BALANCE-OVERHAUL, MELEE-RANGED-SPATIAL, P1-BALANCE-OVERHAUL, P0-BALANCE-OVERHAUL, WHOLE-MAP-VIRTUAL-MMO-M12, VIRTUAL-MMO-PLAYERS-M11, CRISP-PIXEL-UI-SYSTEM, VFX-100PCT-UTILIZATION, MMORPG-ENDGAME-POTENTIAL-TOWER-PARTY-EVENTS-OFFLINE, MMORPG-LIVING-WORLD-BOSS-LIFE-RUNES-TITLES-DAILY, MMORPG-PROGRESSION-OVERHAUL, GEAR-LEVEL-GATES-TIER-MATS, ACCOUNT-LOGIN-DELETE-CHAR, MONSTER-MATS-CRAFT-RESIST, MMORPG-6-PILLARS, HARDCORE-MMO-SCARCITY, CREATOR-OCEAN-INTERACT, V6-FIELD-POI-BOSS, DIORAMA-D1-D4, VFX-SKILL-REWORK-V1-V6, UI-UNIFIED-U4B, CHAR-C6-TOON-ANIM, CHAR-REWORK-C1-C5, FUZZ-QA-36, MMO-M10-PORTALS-CRAFT-KILLSWITCH, MMO-M9-SAFETY-KILLSWITCH, MMO-M8-ROLES-FEAST-GPU, MMO-M7-SOUL-AWAKEN-GPU-FIX, MMO-M6-SPIRE-MENTOR-LIGHTHOUSE, MMO-M5-FERRY-REVIEW, MMO-M4-OVERHAUL, MMO-M3-FEAST-TAX, MMO-M2-HOTSPOTS, MMO-M1, PROGRESSION-B2, ICONS-U3, DIFFICULTY-B1, AUTOPILOT, TERRAIN-FX, V5-BLUEPRINTS, EMBER-TIDE, SALVAGE, AUTO-EQUIP, AUTO-BUILD, COMBAT-PARTS-ELEMENTS, BUILD-OVERHAUL, ART, SHRINES, SHEEP, MOUNTS, TIERS, COLLISION-SYNTHESIS, CODEX, FLUID-VIAL, MULTI-SHAPE BAG, I18N, PIER & GUILD SERVER CHECKS PASSED');
 })();

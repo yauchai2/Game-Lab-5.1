@@ -45,6 +45,7 @@ import { resolveArtId, itemIconUrl } from './itemdb.js';
 import { makeItem, itemLines, itemScore, RARITY, SLOTS, rollBoons, BOONS, tierInfo, corruptItem, canEquipItem, itemReqLevel } from './loot.js';
 import { activeMountDef, buildMountMesh } from './mounts.js';
 import { rollSoulDrop, activeSouls, soulTier, isMeleeWeapon } from './souls.js';
+import { recordQuestProgress } from './quests.js';
 import { ensureAtlas, computeAtlasSummary } from './atlas.js';
 import { initParts, resolveHitPart, damagePart, partStatusText } from './parts.js';
 import { SURFACE_DEFS, resolveSurfaceReaction, inferElement } from './elements.js';
@@ -241,7 +242,11 @@ export class Game {
     const typing = () => { const a = document.activeElement; return a && (a.tagName === 'INPUT' || a.tagName === 'TEXTAREA'); };
     addEventListener('keydown', e => {
       if (e.defaultPrevented || e.isComposing || this.ui.blocksGameKey?.(e)) return;
-      if ((e.key === 'Enter' || e.key === ' ') && e.target.closest?.('button, a[href], summary')) return;
+      const uiOverlayOpen = !!(this.ui.panelOpen || this.ui.setOpen || this.ui.invOpen || this.ui.puzzleOpen || this.ui.charOpen || this.ui.codexOpen || this.ui.mapDialog?.open || this.ui.regionMapOpen);
+      if (e.code === 'Space' && this.state === 'play' && !uiOverlayOpen && !typing() && e.target?.closest?.('button, a[href], summary')) {
+        e.preventDefault();
+        e.target.blur?.();
+      } else if ((e.key === 'Enter' || e.key === ' ') && e.target.closest?.('button, a[href], summary')) return;
       if (this.ui.mapDialog?.open) {
         if (e.code === 'KeyM' || e.code === 'Escape') {
           e.preventDefault();
@@ -391,9 +396,21 @@ export class Game {
     restoreGear(this, p);
     return p;
   }
+  trackQuest(ev, value = 1) {
+    if (!this.meta?.p) return;
+    const done = recordQuestProgress(this.meta.p, ev, value);
+    this.meta.save();
+    if (done?.length) {
+      this.audio?.sfx?.('perfect');
+      for (const q of done) this.ui?.toast?.(`📜 任務達成「${q.title}」！按 J 前往領取獎勵`, '#ffd85a');
+      this.ui?.syncCornerDock?.();
+    }
+  }
   recalc() {
     const p = this.player;
     const profile = this.meta.p;
+    p.maxStamina = this.meta.maxStamina;
+    if (p.stamina > p.maxStamina) p.stamina = p.maxStamina;
     const lv = Math.max(1, profile.level || 1);
     // 硬核循序開局數值（Lv.1 基礎 5 傷 / 62 HP / 35 MP，必須靠操作、鍛造與天賦逐步變強）
     const s = {
@@ -1223,7 +1240,7 @@ export class Game {
         this.placePickups();
       }
     }
-    p.y = 0; p.vy = 0; p.air = false; p.climbing = false; p.stamina = 100; p.lastLow.set(p.pos.x, 0, p.pos.z);
+    p.maxStamina = this.meta.maxStamina; p.y = 0; p.vy = 0; p.air = false; p.climbing = false; p.stamina = p.maxStamina; p.stamDelay = 0; p.lastLow.set(p.pos.x, 0, p.pos.z);
     this.world.computeFlow(p.pos.x, p.pos.z);
     this.musicKey = themeKeyFor({ title, town, harbor, boss, cave, field: this.field, biomeKey: B.key }); this.audio.setMusic(this.musicKey, 0);
   }
@@ -3229,6 +3246,11 @@ export class Game {
       p.inputBuf = { kind: 'roll', t: 0.12 };
       return;
     }
+    if (!this.ambushTrial && p.stamina < 10) {
+      if ((this._lowStamToastAt || 0) <= this.time) { this._lowStamToastAt = this.time + 1.4; this.ui.toast('🪶 體力羽毛不足，稍作喘息', '#ffd88a'); }
+      return;
+    }
+    if (!this.ambushTrial) { p.stamina = Math.max(0, p.stamina - 18 * this.meta.staminaK); p.stamDelay = 0.55; }
     if (p.inputBuf?.kind === 'roll') p.inputBuf = null;
     this.audio.sfx('roll');
     this.vfx?.spawnTwirlDash(p.pos.x, p.y, p.pos.z, 'wind');
@@ -3466,20 +3488,24 @@ export class Game {
     const p = this.player, W = this.world;
     const g = W.gh(p.pos.x, p.pos.z);
     const want = mv.lengthSq() > 0.01;
-    // grab a wall
-    if (p.wall && want && p.roll <= 0 && p.stamina > 4 && !p.climbing && g - p.y <= 3.8) { p.climbing = true; p.air = false; p.vy = 0; p.climbH = p.wallH; p.climbT = 0; this.audio.sfx('climb'); }
+    const maxStam = p.maxStamina || this.meta.maxStamina || 100;
+    if (p.stamDelay > 0) p.stamDelay = Math.max(0, p.stamDelay - dt);
+    // 支援攀爬至超高雲崖（最高落差 13.5m）
+    if (p.wall && want && p.roll <= 0 && p.stamina > 4 && !p.climbing && g - p.y <= 13.5) { p.climbing = true; p.air = false; p.vy = 0; p.climbH = p.wallH; p.climbT = 0; this.audio.sfx('climb'); }
     p.gliding = false;
     if (p.climbing) {
-      p.stamina -= 20 * dt * this.meta.staminaK; p.y += 3.4 * dt;
+      p.stamina = Math.max(0, p.stamina - 34 * dt * this.meta.staminaK); p.stamDelay = 0.55; p.y += 4.2 * dt;
       p.climbT = (p.climbT || 0) + dt; if (p.climbT > 0.22) { p.climbT = 0; this.audio.sfx('climb'); }
-      if (p.y >= Math.max(g, p.climbH) - 0.4) { p.climbing = false; p.air = true; p.vy = 4.2; this.audio.sfx('jump'); p.vel.x *= 3; p.vel.z *= 3; }
+      if (p.y >= 7.0 && !this._highClimbRecorded) { this._highClimbRecorded = true; this.trackQuest('high_climb', 1); }
+      if (p.y >= Math.max(g, p.climbH) - 0.4) { p.climbing = false; p.air = true; p.vy = 4.6; this.audio.sfx('jump'); p.vel.x *= 3; p.vel.z *= 3; }
       else if (!want || p.stamina <= 0) { p.climbing = false; p.air = true; p.vy = 0; }
     } else if (!p.air) {
       if (g >= p.y) p.y += (g - p.y) * Math.min(1, dt * 25);
       else if (p.y - g > 0.55) { p.air = true; p.vy = 0; }
       else p.y = g;
       if (p.y < g) p.y = g - (g - p.y) * 0.5;
-      p.stamina = Math.min(100, p.stamina + 38 * dt);
+      if (p.y >= 7.0 && !this._highClimbRecorded) { this._highClimbRecorded = true; this.trackQuest('high_climb', 1); }
+      if (!p.sprinting && (p.stamDelay || 0) <= 0) p.stamina = Math.min(maxStam, p.stamina + (this.interior ? 55 : 26) * dt);
       if (p.y < 0.7) p.lastLow.set(p.pos.x, 0, p.pos.z);
     }
     if (p.air && !p.climbing) {
@@ -3487,7 +3513,10 @@ export class Game {
       const gravMul = p.realmRule?.gravityMult || 1;
       p.vy -= 24 * gravMul * dt;
       if (glide) {
-        p.vy = Math.max(p.vy, -1.6 * gravMul); p.stamina -= 10 * dt * this.meta.staminaK; p.gliding = true;
+        const sink = p.souls?.mobility?.id === 'skyray' ? -0.95 : -1.15;
+        p.vy = Math.max(p.vy, sink * gravMul); p.stamina = Math.max(0, p.stamina - 16 * dt * this.meta.staminaK); p.stamDelay = 0.55; p.gliding = true;
+        if (!this._glideOrigin) this._glideOrigin = { x: p.pos.x, z: p.pos.z, y: p.y };
+        if (Math.random() < dt * 14) this.fx.emit(p.pos.x + (Math.random() - 0.5) * 0.7, p.y + 0.5, p.pos.z + (Math.random() - 0.5) * 0.7, { c: [0xdff6ff, 0xffe8a0], s: 0.08, g: -0.1, up: 0.2, life: 0.45 });
       }
       // 雲翼飛鰩之魂（移動槽）：僅遠程武器滯空時每 1.2 秒自動發射追蹤雷光羽翼；近戰改為落地雷風震波
       if (p.souls?.mobility?.id === 'skyray' && !isMeleeWeapon(this.meta.p.weapon) && (this._skyrayCd || 0) <= this.time) {
@@ -3503,6 +3532,11 @@ export class Game {
       p.y += p.vy * dt;
       if (p.y <= g) {
         p.y = g; p.air = false; p.vy = 0; p.gliding = false;
+        if (this._glideOrigin) {
+          const gDist = Math.round(Math.hypot(p.pos.x - this._glideOrigin.x, p.pos.z - this._glideOrigin.z));
+          this._glideOrigin = null;
+          if (gDist >= 5) { this.meta.event('glide', gDist); this.trackQuest('glide', gDist); if (gDist >= 18) this.ui.toast(`🪽 順風滑行 ${gDist} 公尺！`, '#8ce8ff'); }
+        }
         if (p.plunge) {
           p.plunge = false; p.landPose = 1.38; p.stepT = 0;
           this.audio.sfx('slam');
@@ -3563,10 +3597,11 @@ export class Game {
   }
   tryJump() {
     const p = this.player;
-    if (p.climbing) { p.climbing = false; p.air = true; p.vy = 6.5; this.audio.sfx('jump'); return; }
+    if (p.climbing) { p.climbing = false; p.air = true; p.vy = 6.8; p.stamina = Math.max(0, p.stamina - 8 * this.meta.staminaK); p.stamDelay = 0.45; this.audio.sfx('jump'); return; }
     if (p.air || p.roll > 0) return;
+    if (!this.ambushTrial && p.stamina >= 6) { p.stamina = Math.max(0, p.stamina - 10 * this.meta.staminaK); p.stamDelay = 0.45; }
     const skyMul = (p.souls?.mobility?.id === 'skyray' ? 1.25 : 1) * (p.realmRule?.jumpMult || 1) * (p.terrainFx?.jumpBonus || 1);
-    p.air = true; p.vy = (8.2 + (this.mount?.def?.jumpBonus || 0)) * skyMul; this.audio.sfx('jump');
+    p.air = true; p.vy = (8.4 + (this.mount?.def?.jumpBonus || 0)) * skyMul; this.audio.sfx('jump');
     this.puffs.burst(p.pos.x, p.y + 0.1, p.pos.z, 4, { c: p.realmRule?.id === 'low_gravity' ? 0x7ef8ff : 0xf4ecd8, s: 0.2, speed: 1.5, up: 0.3, g: -0.3, life: 0.35, grow: 1, drag: 3 });
   }
 
@@ -3574,7 +3609,9 @@ export class Game {
   // ---------------- meta：碎片、羽毛、貝殼、互動 ----------------
   onKillMeta(e) {
     const m = this.meta, d = this.depth;
-    m.event('kill'); if (e.elite) m.event('elite'); if (e.type === 'stag') m.event('boss');
+    m.event('kill'); this.trackQuest('kill', 1);
+    if (e.elite) { m.event('elite'); this.trackQuest('elite', 1); }
+    if (e.type === 'stag') { m.event('boss'); this.trackQuest('boss', 1); }
     m.p.kills++;
     let n = e.type === 'stag' ? 120 : e.elite ? 10 + d : (Math.random() < 0.4 ? 1 + (d >> 1) : 0);
     const atlas = (!this.field && this.depth >= 0) ? computeAtlasSummary(ensureAtlas(m.p)) : null;
@@ -3614,8 +3651,8 @@ export class Game {
       k.ph += dt * 3; k.g.userData.gem.rotation.y += dt * 2; k.g.userData.gem.position.y = (k.kind === 'feather' ? 0.9 : 0.3) + Math.sin(k.ph) * 0.08;
       if (Math.hypot(p.pos.x - k.x, p.pos.z - k.z) < 1.1 && Math.abs(k.g.position.y - p.y) < 1.8) {
         k.got = true; this.scene.remove(k.g); const m = this.meta;
-        if (k.kind === 'feather') { m.p.feathers++; m.event('feather'); this.ui.toast('找到金羽毛！攀爬與滑翔更省力', '#ffd23a'); this.audio.sfx('exit'); }
-        else { m.p.shells++; m.event('shell'); this.ui.toast('貝殼 +1', '#ffb8c8'); this.audio.sfx('orb'); }
+        if (k.kind === 'feather') { m.p.feathers++; m.event('feather'); this.recalc(); p.stamina = p.maxStamina; this.trackQuest('feather', 1); this.ui.toast('找到金羽毛！體力上限 +20 且攀爬滑翔更省力', '#ffd23a'); this.audio.sfx('exit'); }
+        else { m.p.shells++; m.event('shell'); this.trackQuest('shell', 1); this.ui.toast('貝殼 +1', '#ffb8c8'); this.audio.sfx('orb'); }
         m.save(); this.puffs.burst(k.x, 0.8, k.z, 10, { c: k.kind === 'feather' ? 0xffd23a : 0xffb8c8, s: 0.12, speed: 3, up: 3, life: 0.6 });
       }
     }
@@ -3776,7 +3813,7 @@ export class Game {
       if (roll < 0.45) { this.meta.p.shards += 6; this.ui.toast('🪙 許願成功！泉水回饋 ✦ 星砂 +6', '#ffe08a'); }
       else if (roll < 0.8) { this.player.hp = this.player.stats.maxHp; this.player.mana = this.player.stats.mana; this.ui.toast('🪙 許願成功！身心煥然一新（生命與法力全滿）', '#a8f0c0'); }
       else { this.player.statuses.overload = 8; this.ui.hpVial?.impulse(0, 1.8); this.ui.mpVial?.impulse(0, 2.0); this.ui.toast('🪙 泉神祝福！獲得 8 秒魔力過載！', '#c88cff'); }
-      this.meta.save(); return true;
+      this.trackQuest('wish', 1); this.meta.save(); return true;
     }
     if (s.kind === 'ferry_harbor') { this.sailTo('harbor'); return true; }
     if (s.kind === 'ferry_town') { this.sailTo('town'); return true; }
@@ -3791,15 +3828,88 @@ export class Game {
       const fid = +s.kind.replace('goto_field_', '');
       this.state = 'transition'; this.audio.sfx('warp'); this.ui.wipe(() => this.enterField(fid)); return true;
     }
-    if (s.kind === 'enter_home') { this.enterInterior('home'); return true; }
-    if (s.kind === 'enter_tavern') { this.enterInterior('tavern'); return true; }
+    if (s.kind.startsWith('enter_')) { this.enterInterior(s.kind.slice(6)); return true; }
     if (s.kind === 'exit_house') { this.exitInterior(); return true; }
+    if (s.kind === 'codex') { this.audio.sfx('ui'); this.ui.openCodex?.(); return true; }
     if (s.kind === 'rest_time') {
       this.dayTime = (this.dayTime + 0.35) % 1;
-      this.player.hp = this.player.stats.maxHp; this.player.mana = this.player.stats.mana;
+      this.player.hp = this.player.stats.maxHp; this.player.mana = this.player.stats.mana; this.player.stamina = this.player.maxStamina || 100;
       this.audio.sfx('perfect');
       this.ui.toast(`已休息回滿狀態 · 時辰轉為 ${dayInfo(this.dayTime).icon} ${dayInfo(this.dayTime).label}`, '#ffe08a');
       return true;
+    }
+    if (s.kind === 'interior_fortune') {
+      const fortunes = [
+        ['大吉：星運高照！獲得金幣 +12', () => { this.meta.p.coins = (this.meta.p.coins || 0) + 12; }],
+        ['中吉：順風相伴！體力與法力全滿', () => { this.player.stamina = this.player.maxStamina || 100; this.player.mana = this.player.stats.mana; }],
+        ['上吉：靈光一閃！星砂 +8', () => { this.meta.p.shards = (this.meta.p.shards || 0) + 8; }],
+      ];
+      const [msg, fn] = fortunes[(Math.random() * fortunes.length) | 0];
+      fn(); this.audio.sfx('wish'); this.fx.burst(s.x, 1.3, s.z, 14, { c: [0xffd85a, 0xd89cff], s: 0.1, speed: 3.5, up: 3, life: 0.55 });
+      this.ui.toast(`🔮 ${msg}`, '#ffd85a'); this.trackQuest('cozy_act', 1); this.meta.save(); return true;
+    }
+    if (s.kind === 'interior_tea' || s.kind === 'interior_bread' || s.kind === 'interior_stew') {
+      this.player.hp = this.player.stats.maxHp; this.player.mana = this.player.stats.mana; this.player.stamina = this.player.maxStamina || 100;
+      this.shrineBuffs = this.shrineBuffs || {}; this.shrineBuffs.sheep = Math.max(this.shrineBuffs.sheep || 0, 120);
+      this.audio.sfx('perfect'); this.fx.burst(s.x, 1.0, s.z, 12, { c: [0xffe08a, 0xffa85a], s: 0.1, speed: 2.8, up: 2.8, life: 0.5 });
+      const label = s.kind === 'interior_tea' ? '🍵 熱楓糖茶暖身！狀態全滿＋移速祝福' : s.kind === 'interior_bread' ? '🥖 剛出爐蜂蜜麵包真香！體力全滿＋移速祝福' : '🍲 漁夫鮮魚湯鮮美無比！狀態與體力全滿';
+      this.ui.toast(label, '#ffe08a'); this.trackQuest('cozy_act', 1); return true;
+    }
+    if (s.kind === 'interior_pet') {
+      this.player.stamina = this.player.maxStamina || 100;
+      this.audio.sfx('orb'); this.fx.burst(s.x, 0.7, s.z, 12, { c: [0xffb8d0, 0xffe480], s: 0.1, speed: 2.4, up: 2.5, life: 0.55 });
+      this.ui.toast('🐾 呼嚕呼嚕～獲得軟綿治癒，體力羽毛全滿！', '#ffd8e8'); this.trackQuest('pet_friend', 1); return true;
+    }
+    if (s.kind === 'interior_bell') {
+      this.audio.sfx('perfect'); this.shake = Math.max(this.shake, 0.25);
+      this.fx.burst(s.x, 2.0, s.z, 16, { c: [0xffe480, 0xffffff], s: 0.12, speed: 4, up: 2, life: 0.6 });
+      this.ui.toast('🔔 噹——！公會大鐘響徹燈谷，獲得鐘聲護佑！', '#ffe480'); return true;
+    }
+    if (s.kind === 'interior_trophy') {
+      this.audio.sfx('ui'); this.meta.p.shards = (this.meta.p.shards || 0) + 5; this.meta.save();
+      this.ui.toast(`🏆 歷代守燈人榮譽記錄（累計討伐 ${this.meta.p.kills} 隻）· 激勵星砂 +5`, '#ffe08a'); return true;
+    }
+    if (s.kind === 'interior_anvil') {
+      this.audio.sfx('slam'); this.fx.burst(s.x, 1.0, s.z, 16, { c: [0xffa030, 0xffe480, 0xffffff], s: 0.09, speed: 4.5, up: 3, life: 0.4 });
+      this.meta.p.coins = (this.meta.p.coins || 0) + 3; this.meta.save();
+      this.ui.toast('🔨 鏗鏘！敲出亮麗火星，拾獲鍛造碎金 +3 金幣', '#ffb86a'); return true;
+    }
+    if (s.kind === 'interior_bottle') {
+      this.audio.sfx('splash'); this.meta.p.shells = (this.meta.p.shells || 0) + 1; this.meta.save();
+      this.trackQuest('shell', 1);
+      this.ui.toast('🍾 漂流瓶裡寫著：「爬上北邊超高雲崖，就能一口氣滑翔到低谷！」（貝殼 +1）', '#7ae8ff'); return true;
+    }
+    if (s.kind === 'interior_telescope') {
+      this.audio.sfx('wish'); this.fx.burst(s.x, 1.4, s.z, 16, { c: [0x7ae8ff, 0xffe8a0], s: 0.1, speed: 3.2, up: 2.5, life: 0.65 });
+      this.ui.toast('🔭 透過星海望遠鏡望見雲崖、碧灣與遠方星穹——視野豁然開朗！', '#7ae8ff'); this.trackQuest('telescope', 1); return true;
+    }
+    if (s.kind === 'interior_lighthouse_chest') {
+      const flags = this.meta.p.interiorFlags = this.meta.p.interiorFlags || {};
+      if (flags.lighthouseChest) { this.ui.toast('📦 燈塔密藏寶箱已被你領取過了', '#d8d0c0'); return true; }
+      flags.lighthouseChest = true; this.meta.p.feathers = (this.meta.p.feathers || 0) + 1; this.meta.p.shards = (this.meta.p.shards || 0) + 35;
+      this.recalc(); this.player.stamina = this.player.maxStamina; this.meta.save(); this.audio.sfx('perfect');
+      this.fx.burst(s.x, 1.0, s.z, 22, { c: [0xffd23a, 0x7ae8ff, 0xffffff], s: 0.13, speed: 4.5, up: 4, life: 0.7 });
+      this.ui.toast('🎁 開啟燈塔密藏寶箱！獲得 🪶 金羽毛 +1 與 ✦ 星砂 +35！', '#ffd23a'); return true;
+    }
+    if (s.kind === 'interior_brew') {
+      this.player.flask.charges = this.player.flask.max; this.player.mana = this.player.stats.mana;
+      this.audio.sfx('splash'); this.fx.burst(s.x, 1.0, s.z, 14, { c: [0x62f29c, 0xc8ff9c], s: 0.11, speed: 3, up: 3.5, life: 0.55 });
+      this.ui.toast('🧪 坩堝冒出清香綠光！蜜藥瓶補滿且法力全滿', '#8cf2a8'); this.trackQuest('cozy_act', 1); return true;
+    }
+    if (s.kind === 'interior_book') {
+      this.audio.sfx('ui'); const lore = ['《燈谷古史》：星燈曾照耀七座浮空雲崖。', '《風翼手記》：收集金羽毛能讓旅人攀上最高峰並長距滑行。', '《星穹曆》：每逢夜幕低垂，燈谷街燈便會自動甦醒。'];
+      this.ui.toast(`📖 ${lore[(Math.random() * lore.length) | 0]}`, '#ffe4a0'); return true;
+    }
+    if (s.kind === 'interior_music' || s.kind === 'interior_chime') {
+      this.audio.sfx(s.kind === 'interior_music' ? 'classup' : 'wish');
+      this.player.stamina = this.player.maxStamina || 100; this.player.mana = this.player.stats.mana;
+      this.shrineBuffs = this.shrineBuffs || {}; this.shrineBuffs.sheep = Math.max(this.shrineBuffs.sheep || 0, 120);
+      this.fx.burst(s.x, 1.3, s.z, 14, { c: [0x7ae8ff, 0xffd26a], s: 0.1, speed: 3.2, up: 3, life: 0.55 });
+      this.ui.toast('🎵 清脆樂音迴盪屋內！法力與體力全滿，獲得律動移速祝福', '#9be8ff'); return true;
+    }
+    if (s.kind === 'interior_curio') {
+      this.audio.sfx('orb'); this.meta.p.shards = (this.meta.p.shards || 0) + 4; this.meta.save();
+      this.ui.toast('🧭 遠古星盤羅盤微微發亮，散落 ✦ 星砂 +4', '#d89cff'); return true;
     }
     if (s.kind === 'rekindle_lantern') return rekindleTide(this);
     if (this.field) return useFieldSpot(this, s);
@@ -3840,7 +3950,8 @@ export class Game {
     this.player.pos.set(0, 0, this.interior.halfD - 0.6); this.player.y = 0; this.player.facing = Math.PI;
     this.camPos.set(0, 0, 0);
     this.fade = 0.85;
-    this.ui.banner(kind === 'tavern' ? '楓之酒館 · 室內' : '旅人小屋 · 室內', '按 F 與室內設施互動，走回門口可離開');
+    this.trackQuest('enter_house', kind);
+    this.ui.banner(this.interior.title || '燈谷屋舍 · 室內', '按 F 與室內設施互動，走回門口可離開');
   }
   exitInterior() {
     if (!this.interior) return;
@@ -4415,10 +4526,10 @@ export class Game {
       } else {
         const attacking = p.swingT > 0;
         const canSprint = !!(this.keys.shift && mv.lengthSq() > 0.01 && !p.air && !p.climbing && !attacking && (mountDef || p.stamina > 2));
-        if (canSprint) { p.sprinting = true; if (!mountDef) p.stamina = Math.max(0, p.stamina - 16 * dt * this.meta.staminaK); }
+        if (canSprint) { p.sprinting = true; if (!mountDef) { p.stamina = Math.max(0, p.stamina - 24 * dt * this.meta.staminaK); p.stamDelay = 0.45; } }
         const mountSpd = mountDef ? mountDef.speedMult : 1;
         const buffSpd = ((this.shrineBuffs?.fury || 0) > 0 ? 1.2 : 1) * ((this.shrineBuffs?.sheep || 0) > 0 ? 1.1 : 1);
-        const glideSpd = p.gliding ? (p.souls?.mobility?.id === 'skyray' ? 1.82 : 1.35) : 1;
+        const glideSpd = p.gliding ? (p.souls?.mobility?.id === 'skyray' ? 2.15 : 1.85) : 1;
         const terrainSpd = (p.terrainFx ? (p.terrainFx.speedMult || 1) : 1) * (p.realmRule?.speedMult || 1) * offsetSpeedMul(this.flameRt?.fx?.speedMul ?? 1, p.wickFx?.speedOffset);
         const devSpd = this.dev?.on ? (this.dev.speedMul || (this.dev.fastMove ? 2.2 : 1)) : 1;
         const f = chillMul * mountSpd * buffSpd * terrainSpd * devSpd * (attacking ? 0.55 : 1) * (p.climbing ? 0.22 : 1) * glideSpd * (canSprint ? 1.25 : 1);

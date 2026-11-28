@@ -525,18 +525,22 @@ export class World {
           const cell = sampleBlueprintCell(bpGrid, u, v);
           bpCell[k] = cell;
           if (cell === 0) {
-            T[k] = 0; RR[k] = 1.15; H[k] = -1.55;
+            T[k] = 0; RR[k] = 1.15; H[k] = -1.85;
           } else if (cell === 1) {
-            T[k] = 1; RR[k] = 0.86; H[k] = -0.14;
+            // 超低窪淺谷地（高於水面可步行探索）
+            T[k] = 1; RR[k] = 0.86; H[k] = -0.20;
           } else if (cell === 2) {
-            T[k] = 1; RR[k] = 0.48; H[k] = 0.16;
+            // 低地盆地平原
+            T[k] = 1; RR[k] = 0.48; H[k] = 0.08;
           } else if (cell === 3) {
-            T[k] = 2; RR[k] = 0.42; H[k] = 1.95;
+            // 中層高台
+            T[k] = 2; RR[k] = 0.42; H[k] = 3.85;
           } else if (cell === 4) {
-            T[k] = 3; RR[k] = 0.36; H[k] = 3.75;
+            // 超高雲崖（攀爬登頂後可長距飛行滑行俯瞰低谷）
+            T[k] = 3; RR[k] = 0.36; H[k] = 9.60;
           } else {
             // cell === 5: 遺跡斷壁
-            T[k] = 3; RR[k] = 0.40; H[k] = 2.45;
+            T[k] = 3; RR[k] = 0.40; H[k] = 5.40;
           }
         }
       }
@@ -558,12 +562,12 @@ export class World {
         }
         H.set(tmpH);
       }
-      // 加上細微自然地形起伏
+      // 加上細微自然地形起伏（超高雲崖頂端額外疊加峰頂高度至約 11m）
       for (let k = 0; k < GW * GW; k++) {
         const c = bpCell[k];
         if (c >= 2 && c <= 4) {
           const x = -this.half + (k % GW) * this.res, z = -this.half + ((k / GW) | 0) * this.res;
-          H[k] += (N.n2(x * 0.12, z * 0.12) - 0.5) * 0.24;
+          H[k] += (N.n2(x * 0.12, z * 0.12) - 0.5) * (c === 4 ? 1.4 : 0.26) + (c === 4 ? 0.85 : 0);
         }
       }
       // 可步行區域：所有淺溪/L1/L2/L3（避開深水/斷壁鄰接 1 格防卡牆）
@@ -737,9 +741,9 @@ export class World {
         const nz = N.n2(x * 0.6, z * 0.6);
         if (t === 0 || t === 1) {
           const base = 0.04 * nz;
-          H[k] = lerp(-1.5, base, smooth(1.08, 0.97, rr));
-        } else if (t === 2) H[k] = 1.5 + nz * 0.2;
-        else H[k] = 2.7 + nz * 0.25;
+          H[k] = lerp(-1.75, base, smooth(1.08, 0.97, rr));
+        } else if (t === 2) H[k] = 3.2 + nz * 0.45;
+        else H[k] = 7.8 + nz * 1.1;
       }
     }
 

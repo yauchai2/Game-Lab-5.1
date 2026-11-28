@@ -366,17 +366,19 @@ export function buildTownScenery({ gh, rng }) {
   placeGlb('town_blacksmith', buildCottage(0xe0553c, 0xf6ebd0, 4.2, 3.4, 1), 16.8, -5.5, -PX, 0, { scale: 1.05 }); boxObs(16.8, -5.5, 3.6, 4.4);
   [[11.6, 4.6, 0xe0553c], [14.8, 4.6, 0x58a0e0]].forEach(([x, z, c]) => place(stall(c), x, z, Math.PI, 1.4));
   place(crates(), 16.6, 3.2, 0.4, 0.9);
-  // ---- 民宅：街道兩端與邊緣，多元 4137 低面木屋群 ----
+  // ---- 民宅：街道兩端與邊緣，多元 4137 低面木屋群（每一棟皆設有可推門進入的專屬室內） ----
   const homes = [
-    [-19, 0, PX, 0xffb840, 3.6, 3.2, 2, 'cottage_c'],
-    [19, 0, -PX, 0x58a0e0, 3.6, 3.2, 2, 'cottage_b'],
-    [15.5, -12, -PX, 0xe0553c, 3.6, 3.0, 2, 'cottage'],
-    [13, 10.5, -PX, 0x5aae60, 3.4, 3.0, 1, 'forest_cabin'],
-    [-15.5, -12.5, PX, 0x5aae60, 3.2, 2.8, 1, 'cottage'],
+    [-19, 0, PX, 0xffb840, 3.6, 3.2, 2, 'cottage_c', 'alchemy_shop', '草藥鍊金小舖', 2.4, 0],
+    [19, 0, -PX, 0x58a0e0, 3.6, 3.2, 2, 'cottage_b', 'library_house', '星燈藏書閣', -2.4, 0],
+    [15.5, -12, -PX, 0xe0553c, 3.6, 3.0, 2, 'cottage', 'bakery_house', '暖爐烘焙坊', -2.4, 0],
+    [13, 10.5, -PX, 0x5aae60, 3.4, 3.0, 1, 'forest_cabin', 'music_house', '風鈴樂器工坊', -2.3, 0],
+    [-15.5, -12.5, PX, 0x5aae60, 3.2, 2.8, 1, 'cottage', 'curio_house', '古董奇物收藏室', 2.3, 0],
   ];
-  homes.forEach(([x, z, ry, roof, w, d, fl, glbKey]) => {
+  const houseDoors = [];
+  homes.forEach(([x, z, ry, roof, w, d, fl, glbKey, interiorId, label, dx, dz]) => {
     placeGlb(glbKey, buildCottage(roof, 0xf6ebd0, w, d, fl), x, z, ry, 0, { scale: fl > 1 ? 1.05 : 0.95 });
     boxObs(x, z, d + 0.4, w + 0.4);
+    houseDoors.push({ x: x + dx, z: z + dz, kind: `enter_${interiorId}`, label: `推門進入${label}（室內）`, top: 2.5 });
   });
   // ---- 南：碼頭區（4137 漁夫小屋＋4379 海岸燈塔與停泊帆船） ----
   place(fishStall(), 5.2, 15.4, Math.PI, 1.3);
@@ -391,7 +393,14 @@ export function buildTownScenery({ gh, rng }) {
   const lamps = [];
   [[-2.7, -11], [2.7, -11], [-2.7, -16], [2.7, -16], [-2.7, 11], [2.7, 11], [-2.7, 16.5], [2.7, 16.5], [-11.5, -2.2], [-11.5, 2.2], [11.5, -2.2], [11.5, 2.2]].forEach(([x, z], i) => lamps.push(place(lampPost(i * 1.17), x, z, 0, 0.25)));
   // ---- 廣場：長椅、布告欄、倉庫、花盆 ----
-  const spots = [];
+  const spots = [...houseDoors];
+  // 主要地標建築室內入口（鐵匠工坊、公會鐘樓、漁夫小屋、海岸天文燈塔）
+  spots.push(
+    { x: 14.5, z: -7.5, kind: 'enter_blacksmith', label: '推門進入鐵匠工坊（室內）', top: 2.5 },
+    { x: L.guild[0] + 2.8, z: L.guild[1] + 2.5, kind: 'enter_guild_hall', label: '推門進入公會鐘樓大廳（室內）', top: 2.8 },
+    { x: 6.4, z: 16.2, kind: 'enter_fishing_hut', label: '推門進入漁夫海景小屋（室內）', top: 2.4 },
+    { x: L.lighthouse[0] - 2.3, z: L.lighthouse[1] - 1.4, kind: 'enter_lighthouse', label: '推門登上天文燈塔內部（室內）', top: 2.8 },
+  );
   [[-5.6, 3.4], [5.6, 3.4], [-3.4, 5.6], [3.4, 5.6]].forEach(([x, z]) => { const ry = faceCenter(x, z); place(bench(), x, z, ry, 0.65); spots.push({ x, z, kind: 'sit', label: '坐下休憩（回復生命與法力）', top: 1.5, facing: ry }); });
   [[-6.6, -2.4], [6.6, -2.4]].forEach(([x, z], i) => place(planter(0, 0, i ? [0xffd45a, 0xff8fb0] : [0xff8fb0, 0xffffff]), x, z, 0, 0.5));
   spots.push({ x: L.well[0], z: L.well[1], kind: 'well_drink', label: '汲取甘泉（補滿蜜藥瓶）', top: 2.3 });

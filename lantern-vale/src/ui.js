@@ -18,6 +18,7 @@ import { StatusCard } from './statuscard.js';
 import { t } from './i18n.js';
 import * as THREE from 'three';
 import { legacyGearRank, resolveArtId, itemIconUrl } from './itemdb.js';
+import { hasClaimableStoryQuest } from './quests.js';
 import { RARITY, SLOTS, itemLines, itemScore, BOONS, deserializeItem, tierInfo, CORRUPT_COST, corruptItem } from './loot.js';
 import { activeMountDef, mountStatuses, unlockMountSaddle } from './mounts.js';
 import { MONSTER_SOULS, SOUL_SLOTS, ensureSouls, equipSoul, unequipSoul, soulTier, resolveSoulEffect } from './souls.js';
@@ -173,8 +174,13 @@ export class UI {
     const openJourney = () => this.openPanel(openingStep(game.meta.p) ? 'opening' : 'expedition');
     this.toggleQuestPanel = () => {
       if (this.panelOpen) this.closePanel?.();
-      else { game.audio?.sfx?.('ui'); openJourney(); }
+      else { game.audio?.sfx?.('ui'); this.openPanel('quest'); }
     };
+    // 點擊常駐 HUD／右下角按鈕後自動失焦，防止按空白鍵翻滾／跳躍時誤觸選單
+    document.addEventListener('click', ev => {
+      const btn = ev.target?.closest?.('#cornerDock button, #topbar button, #skillbar button, #hud button');
+      if (btn && typeof btn.blur === 'function') setTimeout(() => btn.blur(), 0);
+    }, true);
     $('btnMeadowExpedition').onclick = openJourney;
     const dockChar = $('dockChar'), dockBag = $('dockBag'), dockPuzzle = $('dockPuzzle'), dockQuest = $('dockQuest');
     if (dockChar) dockChar.onclick = () => { game.audio?.sfx?.('ui'); this.toggleChar(game); };
@@ -199,7 +205,7 @@ export class UI {
       }
       const dot = $('dockQuestDot');
       if (dot) {
-        const hasClaimable = !!(game.meta?.p?.quests?.list?.some(q => !q.claimed && q.have >= q.need) || openingStep(game.meta?.p));
+        const hasClaimable = !!(game.meta?.p?.quests?.list?.some(q => !q.claimed && q.have >= q.need) || hasClaimableStoryQuest(game.meta?.p) || openingStep(game.meta?.p));
         dot.hidden = !hasClaimable;
       }
     };

@@ -24,6 +24,7 @@ const QUEST_POOL = [
   { id: 'elite', text: n => `擊敗 ${n} 隻精英`, tiers: [2, 4], ev: 'elite', reward: n => 25 * n },
   { id: 'boss', text: () => '擊敗古樹鹿王', tiers: [1], ev: 'boss', reward: () => 150 },
   { id: 'town', text: n => `與 ${n} 位鎮民交談`, tiers: [3], ev: 'talk', reward: () => 20 },
+  { id: 'glide', text: n => `從高處飛行滑行累積 ${n} 公尺`, tiers: [35, 60], ev: 'glide', reward: n => 35 + Math.round(n * 0.6) },
 ];
 const today = () => new Date().toISOString().slice(0, 10);
 function seeded(seed) { let s = [...seed].reduce((h, c) => (h * 33 + c.charCodeAt(0)) >>> 0, 5381); return () => (s = (s * 1664525 + 1013904223) >>> 0) / 4294967296; }
@@ -92,7 +93,8 @@ export class Meta {
     return changed;
   }
   claim(i) { const q = this.p.quests.list[i]; if (!q || q.claimed || q.have < q.need) return 0; q.claimed = true; const r = this.questReward(q); this.p.shards += r; this.save(); return r; }
-  get staminaK() { return 1 / (1 + 0.08 * this.p.feathers); }
+  get maxStamina() { return Math.min(240, 100 + (this.p.feathers || 0) * 20); }
+  get staminaK() { return 1 / (1 + 0.06 * (this.p.feathers || 0)); }
   get heirloom() { return deserializeItem(this.p.heirloom); }
   setHeirloom(it) { this.p.heirloom = serializeItem(it); this.save(); }
   // 出發詞綴加成
