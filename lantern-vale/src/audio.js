@@ -1,7 +1,7 @@
 // Playback of packaged source recordings. Web Audio handles mixing and filtering.
 import { CAST_ACCENTS, FOOTSTEPS, SFX } from './action_audio.js';
 import clips from './audio_clips.json' with { type: 'json' };
-import { DIM_FILTER_HZ, musicTrackFor } from './music_themes.js';
+import { DIM_FILTER_HZ, MUSIC_PLAYBACK, musicTrackFor } from './music_themes.js';
 
 const MUSIC_DIR = 'assets/audio/music/';
 const holdGain = (gain, now) => {
@@ -16,9 +16,10 @@ const SFX_LIMIT = 20;
 const WARNING_VOICES = 4;
 const WARNING_CUES = new Set(['enemyWind', 'enemyRelease', 'tideHorn', 'apexStart', 'warn']);
 const CUE_INTERVAL = {
-  hit: 0.045, crit: 0.06, enemyDie: 0.09, hover: 0.09, enemyWind: 0.14,
+  hit: 0.045, crit: 0.06, hover: 0.09, enemyWind: 0.14,
   enemyRelease: 0.10, enemyCast: 0.13, rustle: 0.2, flameGain: 0.4, flameSpend: 0.25,
-  enterLight: 1.2, leaveLight: 1.2, dimIn: 0.6, dimOut: 0.6, xpGem: 0.045,
+  enterLight: 1.2, leaveLight: 1.2, dimIn: 0.6, dimOut: 0.6, xpGem: 0.24,
+  splash: 0.25, ui: 0.08, enemyDie: 0.16,
 };
 // 依實測 RMS／峰值動態校正各片段響度，消除切換地表或音效時的突兀爆音
 const CLIP_GAIN = {
@@ -56,6 +57,7 @@ export class Audio {
     this.ctx = new Context();
     this.master = this.ctx.createGain();
     this.musicBus = this.ctx.createGain();
+    this.musicDuck = this.ctx.createGain();
     this.sfxBus = this.ctx.createGain();
     this.dimFilter = this.ctx.createBiquadFilter();
     this.dimFilter.type = 'lowpass';
@@ -74,7 +76,7 @@ export class Audio {
     const limiter = this.ctx.createDynamicsCompressor();
     limiter.threshold.value = -14;
     limiter.ratio.value = 4;
-    this.musicBus.connect(this.dimFilter).connect(this.master);
+    this.musicBus.connect(this.musicDuck).connect(this.dimFilter).connect(this.master);
     this.sfxBus.connect(sfxSoft).connect(this.master);
     this.stepBus.connect(stepSoft).connect(this.sfxBus);
     this.master.connect(limiter).connect(this.ctx.destination);
@@ -94,7 +96,7 @@ export class Audio {
     this.master.gain.value = this.muted ? 0 : master;
     this.musicBus.gain.value = music * 0.62;
     this.sfxBus.gain.value = sfx * 0.66;
-    if (this.localMusic) this.localMusic.volume = this.muted ? 0 : master * music * 0.62;
+    if (this.localMusic) this.localMusic.volume = this.muted ? 0 : master * music * 0.62 * this.localMusicGain;
   }
 
   toggleMute() {
@@ -104,27 +106,46 @@ export class Audio {
     return this.muted;
   }
 
-  setMusic(mode, intensity = 0, { tide = 0 } = {}) {
+  setMusic(mode, intensity = 0, { tide = 0, settle = 0 } = {}) {
     this.mode = mode;
     this.tide = tide;
-    if (this.ctx) this.selectTrack();
+    if (!this.ctx) return;
+    const track = musicTrackFor(mode, tide);
+    const now = performance.now();
+    if (track !== this.desiredTrack) {
+      this.desiredTrack = track;
+      this.trackDesiredAt = now;
+    }
+    if (settle && this.trackName && now - this.trackDesiredAt < settle) return;
+    this.selectTrack(track);
   }
 
-  selectTrack() {
-    const track = musicTrackFor(this.mode, this.tide);
-    if (this.trackRequest?.track === track || this.failedTrack === track) return;
+  selectTrack(track = musicTrackFor(this.mode, this.tide)) {
+    if (this.trackRequest?.track === track || (this.failedTrack === track && performance.now() < this.musicRetryAt)) return;
+    const failures = this.failedTrack === track ? this.musicFailures : 0;
     this.failedTrack = null;
     this.trackRequest?.controller.abort();
     this.trackRequest = null;
     if (this.trackName === track) return;
 
+    const { gain: trackGain, start } = MUSIC_PLAYBACK[track] || { gain: 1, start: 0 };
     const url = MUSIC_DIR + track + '.mp3';
     if (location.protocol === 'file:') {
       this.localMusic?.pause();
-      this.localMusic = new window.Audio(url);
-      this.localMusic.loop = true;
-      this.localMusic.volume = this.muted ? 0 : this.masterVol * this.musicVol * 0.72;
-      this.localMusic.play().catch(() => {});
+      const media = new window.Audio(url);
+      this.localMusic = media;
+      this.localMusicGain = trackGain;
+      media.loop = !start;
+      if (start) {
+        media.addEventListener('loadedmetadata', () => { media.currentTime = start; }, { once: true });
+        media.addEventListener('ended', () => {
+          if (this.localMusic !== media) return;
+          media.currentTime = start;
+          media.play().catch(() => {});
+        });
+      }
+      this.setVolumes(this.masterVol, this.musicVol, this.sfxVol);
+      media.play().catch(() => {});
       this.trackName = track;
       return;
     }
@@ -144,11 +165,12 @@ export class Audio {
       const gain = this.ctx.createGain();
       source.buffer = buffer;
       source.loop = true;
+      source.loopStart = Math.min(start, buffer.duration / 2);
       source.connect(gain).connect(this.musicBus);
       source.onended = () => { source.disconnect(); gain.disconnect(); };
       gain.gain.setValueAtTime(0, t);
-      gain.gain.linearRampToValueAtTime(1, t + 1.1);
-      source.start(t);
+      gain.gain.linearRampToValueAtTime(trackGain, t + 0.85);
+      source.start(t, source.loopStart);
       if (this.music) {
         const old = this.music;
         holdGain(old.gain.gain, t);
@@ -157,12 +179,15 @@ export class Audio {
       }
       this.music = { source, gain };
       this.trackName = track;
+      this.musicFailures = 0;
       this.trackRequest = null;
     }).catch(error => {
       if (this.trackRequest !== request) return;
       this.trackRequest = null;
       this.failedTrack = track;
-      console.warn(`Beaconfall music track ${track} could not be played`, error);
+      this.musicFailures = failures + 1;
+      this.musicRetryAt = performance.now() + (failures ? 30000 : 3000);
+      if (!failures) console.warn(`Beaconfall music track ${track} could not be played`, error);
     });
   }
 
@@ -218,11 +243,11 @@ export class Audio {
     if (this.ctx.state !== 'running' || this.voices >= limit) return;
     const clip = clips[name];
     if (!clip) return;
+    const now = this.ctx.currentTime;
     const [start, rawLength] = clip;
     const length = maxDur > 0 ? Math.min(rawLength, maxDur) : rawLength;
     const source = this.ctx.createBufferSource();
     const gain = this.ctx.createGain();
-    const now = this.ctx.currentTime;
     const safeRate = Math.max(0.94, Math.min(1.06, rate || 1));
     const playDur = Math.max(0.025, length / safeRate);
     const fadeIn = Math.min(soft ? 0.018 : 0.012, playDur * 0.25);
@@ -259,7 +284,7 @@ export class Audio {
 
   castAccent(theme) {
     const variants = CAST_ACCENTS[theme] || CAST_ACCENTS.arcane;
-    this.playClip(choose(variants), 0.20);
+    this.playClip(choose(variants), 0.13, 1, null, false, { maxDur: 0.42 });
   }
 
   sfx(name, strength = 1, pan = null) {
@@ -272,6 +297,13 @@ export class Audio {
     last[name] = now;
     const [volume, ...variants] = cue;
     const isSoftMove = name === 'climb' || name === 'roll' || name === 'jump' || name === 'land' || name === 'sit' || name === 'rustle' || name === 'step' || name === 'sprintStep';
-    this.playClip(choose(variants), volume * Math.max(0.01, Math.min(strength, 1.2)), 1, pan, WARNING_CUES.has(name), isSoftMove ? { maxDur: 0.16, soft: true } : {});
+    const warning = WARNING_CUES.has(name);
+    if (warning && this.musicDuck && this.sfxVol >= 0.15) {
+      const gain = this.musicDuck.gain;
+      holdGain(gain, now);
+      gain.setTargetAtTime(0.83, now, 0.028);
+      gain.setTargetAtTime(1, now + 0.20, 0.18);
+    }
+    this.playClip(choose(variants), volume * Math.max(0.01, Math.min(strength, 1.2)), 1, pan, warning, isSoftMove ? { maxDur: 0.16, soft: true } : {});
   }
 }

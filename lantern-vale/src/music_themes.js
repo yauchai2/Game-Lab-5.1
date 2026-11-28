@@ -23,6 +23,18 @@ export const MUSIC = {
 };
 
 export const FIELD_THEME = { 1: 'meadow', 2: 'autumn', 3: 'mirefog', 4: 'snow', 5: 'ember', 6: 'elderwood' };
+// Measured lead-in trim in seconds and mix gain for the packaged recordings.
+export const MUSIC_PLAYBACK = {
+  town: { start: 2.35, gain: 0.96 },
+  snow: { start: 1.30, gain: 0.96 },
+  interior: { start: 0.55, gain: 0.91 },
+  boss: { start: 0.90, gain: 1.0 },
+  battle: { start: 0.36, gain: 0.82 },
+  cave: { start: 0.35, gain: 0.90 },
+  port: { start: 0, gain: 0.84 },
+  night: { start: 0, gain: 0.94 },
+  woodland: { start: 0.25, gain: 0.96 },
+};
 export const DIM_FILTER_HZ = [18000, 5200, 2600, 1200];
 
 export function themeKeyFor({ title = false, town = false, harbor = false, boss = false, cave = false, field = 0, biomeKey = 'meadow', interior = false, night = false } = {}) {

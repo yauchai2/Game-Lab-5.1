@@ -19,6 +19,8 @@ const { chromium } = require('playwright');
     await page.waitForFunction(() => __game.audio.effects && __game.audio.trackName === 'town');
     const formats = await page.evaluate(() => ({ effects: __game.audio.effects.duration, music: __game.audio.music.source.buffer.duration }));
     assert.ok(formats.effects > 10 && formats.music > 30);
+    assert.ok(await page.evaluate(() => __game.audio.music.source.loopStart > 2),
+      'Town music skips the silent lead-in on initial playback and on repeat');
 
     const played = await page.evaluate(async () => {
       const audio = __game.audio;
@@ -45,14 +47,25 @@ const { chromium } = require('playwright');
     });
     assert.ok(played.shot > 0.003, 'Bow plays non-silent PCM');
     assert.equal(played.noVoice, true);
+    await page.evaluate(() => __game.audio.sfx('warn'));
+    await page.waitForFunction(() => __game.audio.musicDuck.gain.value < 0.95);
+    await page.waitForFunction(() => __game.audio.musicDuck.gain.value > 0.98);
 
     await page.evaluate(() => __game.net.disconnect());
     await page.evaluate(() => __game.enterHarbor());
     await page.waitForFunction(() => __game.audio.trackName === 'port' && !__game.audio.trackRequest);
+    let failedMeadowRequest = false;
+    await page.route('**/assets/audio/music/meadow.mp3', async route => {
+      if (!failedMeadowRequest) {
+        failedMeadowRequest = true;
+        await route.abort();
+      } else await route.continue();
+    });
     for (const [id, track] of [[1, 'meadow'], [3, 'marsh'], [4, 'snow']]) {
       await page.evaluate(field => __game.enterField(field), id);
       await page.waitForFunction(track => __game.audio.trackName === track && !__game.audio.trackRequest, track);
     }
+    assert.ok(failedMeadowRequest, 'A transient track download was retried without leaving the field');
     const enteredCave = await page.evaluate(() => {
       const g = __game;
       g.enterField(1);

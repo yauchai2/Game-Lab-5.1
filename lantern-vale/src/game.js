@@ -2787,7 +2787,9 @@ export class Game {
     if (!isTrigger) {
       this.markCombatPose('cast');
       const theme = vfxTh || ['holy', 'wind', 'bluefire', 'death', 'lotus'][this.character?.job ?? 0];
-      this.audio.castAccent(theme);
+      const accentDuplicatesCue = (id === 'bolt' && theme === 'fire') ||
+        (id === 'nova' && theme === 'frost') || (id === 'meteor' && theme === 'thunder');
+      if (!accentDuplicatesCue) this.audio.castAccent(theme);
     }
     const pullVortex = (cx, cz, rad) => {
       if (!mod.vortex) return;
@@ -4740,10 +4742,12 @@ export class Game {
       this._lampBoost = 1.4;
     }
 
-    const mKey = this.interior ? 'interior' : (this.isNight && (this.depth === -1 || this.field) && !this.enemies.length ? 'night' : this.musicKey);
-    if (this.state === 'play' && mKey) {
-      // Apex changes the field track. Dimming filters music while leaving combat cues clear.
-      this.audio.setMusic(mKey, this.enemies.length ? 1 : 0, { tide: this.field ? (this.tide?.phase || 0) : 0 });
+    if (this.state === 'play' && this.musicKey) {
+      const tide = this.field ? this.tide?.phase || 0 : 0;
+      const night = this.isNight && (this.depth === -1 || this.field) &&
+        tide < 3 && !this.enemies.some(enemy => !enemy.dead && !enemy.openingHidden);
+      const mKey = this.interior ? 'interior' : night ? 'night' : this.musicKey;
+      this.audio.setMusic(mKey, 0, { tide, settle: this.interior ? 0 : 450 });
       this.audio.setDim(this.field ? (this.flameRt?.dim || 0) : 0);
     }
     this.updatePickups(dt);

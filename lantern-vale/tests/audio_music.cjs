@@ -48,6 +48,12 @@ const imp = f => import(pathToFileURL(path.join(__dirname, '../src', f)));
     requireClips(name, cue.slice(1));
   }
   for (const [label, names] of Object.entries({ ...FOOTSTEPS, ...CAST_ACCENTS })) requireClips(label, names);
+  for (const sample of Object.values(CAST_ACCENTS).flat()) {
+    assert.doesNotMatch(provenance.effects[sample].source, /dog-|slightscream|alarm/i);
+  }
+  for (const [track, { start, gain }] of Object.entries(M.MUSIC_PLAYBACK)) {
+    assert.ok(cueFiles.has(track) && start >= 0 && start < 5 && gain > 0 && gain <= 1);
+  }
   for (const cue of Object.values(WEAPON_CUES)) assert.ok(SFX[cue]);
   requireClips('glide loop', ['windLoop']);
   for (const file of fs.readdirSync(path.join(__dirname, '../src')).filter(name => name.endsWith('.js') && name !== 'audio.js')) {
