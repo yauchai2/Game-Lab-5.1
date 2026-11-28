@@ -419,7 +419,7 @@ export class World {
     const h = (H[k] * (1 - tx) + H[k + 1] * tx) * (1 - tz) + (H[k + GW] * (1 - tx) + H[k + GW + 1] * tx) * tz;
     return Math.max(h, -0.3);
   }
-  isLand(x, z) { if (this.isPier(x, z)) return true; const k = this.idx(x, z); return k >= 0 && this.height[k] > -0.25 && this.RR[k] < 1.0; }
+  isLand(x, z) { if (this.isPier(x, z)) return true; const k = this.idx(x, z); return k >= 0 && this.height[k] > -0.52 && this.RR[k] < 1.04; }
   shallowAt(x, z) {
     if (!this.bp || !this.bpCell || this.isPier(x, z)) return null;
     const k = this.idx(x, z);

@@ -3523,10 +3523,14 @@ export class Game {
       const gravMul = p.realmRule?.gravityMult || 1;
       p.vy -= 24 * gravMul * dt;
       if (glide) {
-        const sink = p.souls?.mobility?.id === 'skyray' ? -0.88 : -1.05;
-        p.vy = Math.max(p.vy, sink * gravMul); p.stamina = Math.max(0, p.stamina - 16 * dt * this.meta.staminaK); p.stamDelay = 0.55; p.gliding = true;
+        // 飛越海面與水域時獲得海風托舉：緩降更輕、耗體減少 28%，輕鬆跨海飛向對岸
+        const overSea = !W.isLand(p.pos.x, p.pos.z);
+        const baseSink = p.souls?.mobility?.id === 'skyray' ? -0.88 : -1.05;
+        const sink = overSea ? baseSink * 0.78 : baseSink;
+        const drain = (overSea ? 11.5 : 16) * dt * this.meta.staminaK;
+        p.vy = Math.max(p.vy, sink * gravMul); p.stamina = Math.max(0, p.stamina - drain); p.stamDelay = 0.55; p.gliding = true;
         if (!this._glideOrigin) this._glideOrigin = { x: p.pos.x, z: p.pos.z, y: p.y };
-        if (Math.random() < dt * 14) this.fx.emit(p.pos.x + (Math.random() - 0.5) * 0.7, p.y + 0.5, p.pos.z + (Math.random() - 0.5) * 0.7, { c: [0xdff6ff, 0xffe8a0], s: 0.08, g: -0.1, up: 0.2, life: 0.45 });
+        if (Math.random() < dt * (overSea ? 18 : 14)) this.fx.emit(p.pos.x + (Math.random() - 0.5) * 0.7, p.y + 0.5, p.pos.z + (Math.random() - 0.5) * 0.7, { c: overSea ? [0x8ce8ff, 0xffffff] : [0xdff6ff, 0xffe8a0], s: 0.08, g: -0.1, up: overSea ? 0.45 : 0.2, life: 0.48 });
       }
       // 雲翼飛鰩之魂（移動槽）：僅遠程武器滯空時每 1.2 秒自動發射追蹤雷光羽翼；近戰改為落地雷風震波
       if (p.souls?.mobility?.id === 'skyray' && !isMeleeWeapon(this.meta.p.weapon) && (this._skyrayCd || 0) <= this.time) {
@@ -3580,8 +3584,8 @@ export class Game {
     }
     this.audio.setGlide(p.gliding);
     p.pos.y = p.y;
-    // 飛越海域若體力耗盡落水：濺起水花並由海浪送回最近安全起飛岸點（不扣血）
-    if (p.y <= -0.15 && !W.isLand(p.pos.x, p.pos.z)) {
+    // 飛越海域若體力耗盡真正觸及海面：濺起水花並由海浪送回最近安全起飛岸點（不扣血）
+    if (p.y <= -0.28 && !W.isLand(p.pos.x, p.pos.z)) {
       this.audio.sfx('splash');
       this.fx.burst(p.pos.x, 0.05, p.pos.z, 18, { c: [0x7ae8ff, 0xffffff, 0xb8f2ff], s: 0.14, speed: 4.5, up: 4.2, life: 0.65 });
       p.air = false; p.gliding = false; p.climbing = false; p.vy = 0; this._glideOrigin = null;
@@ -3622,7 +3626,7 @@ export class Game {
   }
   tryJump() {
     const p = this.player;
-    if (p.climbing) { p.climbing = false; p.air = true; p.vy = 6.8; p.stamina = Math.max(0, p.stamina - 8 * this.meta.staminaK); p.stamDelay = 0.45; this.audio.sfx('jump'); return; }
+    if (p.climbing) { p.climbing = false; p.air = true; p.vy = 7.4; p.stamina = Math.max(0, p.stamina - 8 * this.meta.staminaK); p.stamDelay = 0.45; this.audio.sfx('jump'); return; }
     if (p.air || p.roll > 0) return;
     if (!this.ambushTrial && p.stamina >= 6) { p.stamina = Math.max(0, p.stamina - 10 * this.meta.staminaK); p.stamDelay = 0.45; }
     const skyMul = (p.souls?.mobility?.id === 'skyray' ? 1.25 : 1) * (p.realmRule?.jumpMult || 1) * (p.terrainFx?.jumpBonus || 1);
