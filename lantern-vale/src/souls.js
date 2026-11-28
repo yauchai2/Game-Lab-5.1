@@ -1,56 +1,80 @@
-// 「怪物即技能」靈魂吸收與鑲嵌系統（Blue Mage / Monster Soul Cards）
+// 「怪物即技能」靈魂吸收與鑲嵌系統（Blue Mage / Monster Soul Cards · 近戰／遠程形態適配平衡版）
+export function isMeleeWeapon(weapon) {
+  return weapon === 'shield' || weapon === 'blades';
+}
+
 export const MONSTER_SOULS = {
   slime: {
     id: 'slime', name: '青苔史萊姆之魂', icon: '🟢', slot: 'mobility', color: '#78d464',
     title: '彈跳黏液翻滾',
-    desc: '翻滾改為彈跳黏液突進，落地留下 4 秒劇毒緩速池。',
-    bonuses: { maxHp: 20 },
+    desc: '翻滾改為彈跳黏液突進，落地留下 3.5 秒劇毒緩速池（冷卻 2.5 秒）。',
+    bonuses: { maxHp: 24, regen: 1.5 },
   },
   boar: {
     id: 'boar', name: '衝鋒野豬之魂', icon: '🐗', slot: 'mobility', color: '#d87a4a',
     title: '霸體野豬衝撞',
-    desc: '翻滾化為霸體衝鋒，撞飛路徑上的敵人並造成 220% 暈眩重擊。',
-    bonuses: { moveSpd: 8 },
+    desc: '翻滾化為霸體衝鋒，撞飛路徑敵人造成 145% 傷害並暈眩 0.8 秒（冷卻 2.8 秒）。',
+    bonuses: { moveSpd: 8, armor: 4 },
   },
   skyray: {
     id: 'skyray', name: '雲翼飛鰩之魂', icon: '🦅', slot: 'mobility', color: '#58d4f0',
     title: '雲翼上升氣流',
-    desc: '跳躍高度 +30%、滑翔速度 +45%，滯空時自動發射雷光羽翼追蹤敵人。',
-    bonuses: { moveSpd: 12 },
+    desc: '跳躍 +25%、滑翔 +35%；遠程滯空發射追蹤雷羽，近戰落地爆發 3.4m 雷電風壓。',
+    meleeTitle: '雲翼俯衝風壓（近戰適配）',
+    meleeDesc: '跳躍 +25%、滑翔 +35%；滯空落地於 3.4m 近身爆發 95% 雷電風壓並感電（冷卻 2.4 秒）。',
+    rangedDesc: '跳躍 +25%、滑翔 +35%；滯空每 1.2 秒發射 1 道追蹤雷羽（48% 傷＋感電）。',
+    bonuses: { moveSpd: 10 },
   },
   golem: {
     id: 'golem', name: '星晶巨像之魂', icon: '🗿', slot: 'mobility', color: '#6ae8ff',
     title: '星晶震地防壁',
-    desc: '常駐護甲 +18%，翻滾與落地時引爆星晶震波暈眩周圍敵人。',
-    bonuses: { armor: 18, maxHp: 35 },
+    desc: '常駐護甲 +10、生命 +24；翻滾或高空落地引爆 3.0m 星晶震波暈眩 0.7 秒（冷卻 3.0 秒）。',
+    bonuses: { armor: 10, maxHp: 24 },
   },
   thorn: {
     id: 'thorn', name: '棘芽射手之魂', icon: '🌵', slot: 'combat', color: '#8ad858',
     title: '三連毒棘齊射',
-    desc: '普通攻擊額外朝前方扇形發射 3 枚淬毒荊棘彈。',
+    desc: '遠程普攻扇射 3 枚毒棘彈；近戰普攻化為 2.8m 毒棘弧斬（冷卻 1.1 秒）。',
+    meleeTitle: '毒棘弧斬（近戰適配）',
+    meleeDesc: '近戰普攻每 1.1 秒於前方 2.8m 迸發毒棘弧斬（55% 傷＋2.5 秒中毒），維持近身節奏。',
+    rangedDesc: '遠程普攻每 1.1 秒額外扇射 3 枚中程毒棘彈（每枚 36% 傷＋2.5 秒中毒）。',
     bonuses: { atkSpd: 10 },
   },
   moth: {
     id: 'moth', name: '月影飛蛾之魂', icon: '🦋', slot: 'combat', color: '#c08cff',
     title: '月光爆裂印記',
-    desc: '攻擊命中時於敵人腳下綻放月影法陣，延遲引爆範圍暗月傷害。',
-    bonuses: { crit: 6, cdr: 8 },
+    desc: '攻擊命中每 2.2 秒於敵人腳下綻放月影法陣，延遲引爆 75% 暗月範圍傷害。',
+    bonuses: { crit: 6, cdr: 6 },
   },
   stag: {
     id: 'stag', name: '古樹鹿王之魂', icon: '🦌', slot: 'combat', color: '#ffae4a',
     title: '古樹根鬚奔騰',
-    desc: '施放任意主動技能時，額外召喚 3 道古樹根鬚衝擊波向前穿刺。',
-    bonuses: { dmgPct: 18, area: 15 },
+    desc: '施放主動技（冷卻 3.5 秒）：遠程召喚 3 道根鬚穿刺，近戰改為自身 3.8m 裂地根環。',
+    meleeTitle: '古樹裂地根環（近戰適配）',
+    meleeDesc: '施放主動技每 3.5 秒於自身周圍 3.8m 綻放古樹根環（85% 傷＋緩速 2 秒）。',
+    rangedDesc: '施放主動技每 3.5 秒朝前方召喚 3 道中程根鬚衝擊（每道 55% 傷＋微暈）。',
+    bonuses: { dmgPct: 10, area: 10 },
   },
 };
 
+export function resolveSoulEffect(soulId, weapon = 'staff') {
+  const def = MONSTER_SOULS[soulId];
+  if (!def) return null;
+  const melee = isMeleeWeapon(weapon);
+  return {
+    mode: melee ? 'melee' : 'ranged',
+    title: (melee && def.meleeTitle) || def.title,
+    desc: (melee ? def.meleeDesc : def.rangedDesc) || def.desc,
+  };
+}
+
 export const SOUL_SLOTS = {
   mobility: { name: '移動／身法槽', icon: '💨', desc: '改變翻滾、跳躍或滑翔模組' },
-  combat:   { name: '戰鬥／攻擊槽', icon: '⚔️', desc: '附加額外攻擊或施法模組' },
+  combat:   { name: '戰鬥／攻擊槽', icon: '⚔️', desc: '附加額外攻擊或施法模組（自動適配近戰／遠程）' },
 };
 
 export const SOUL_AWAKEN_THRESHOLDS = [0, 2, 5, 10, 18];
-export const SOUL_TIER_MULTS = [1.0, 1.25, 1.5, 1.8, 2.2];
+export const SOUL_TIER_MULTS = [1.0, 1.15, 1.32, 1.5, 1.72];
 
 export function ensureSouls(profile) {
   if (!profile.souls || typeof profile.souls !== 'object') {

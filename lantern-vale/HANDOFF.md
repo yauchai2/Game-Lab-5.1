@@ -1,5 +1,13 @@
 # 交接說明（Claude → Codex，2026-11-22）
 
+## 2026-11-28 協作最新更新全整合、武器技能穿戴封鎖、怪物靈魂近／遠程重平衡、中央噴水池與自動點燈街燈
+
+- **協作 AI 更新完整整合**：合併 `origin/feat/beaconfall-combat-builds`（`e91d0d4`），完整保留 3D 浮雕可拖曳技能寶石拼圖（`src/puzzle.js`）、`src/gem_catalog.js`、`src/class_talents.js`、`src/ember_evolution.js`、`src/growth_journey.js`、12 首實錄配樂與 95 組音效事件，以及 `main`（`a41f2ac`）全數手機版 P0/P1/P2 UI、右下角 `#cornerDock` 與獨立創意角色手札 `#charModal`。
+- **武器技能嚴格穿戴封鎖與極簡購買提示**（`src/gem_catalog.js`、`src/puzzle.js`、`src/index.html`）：為所有主動技能補齊武器限制；不符當前武器的技能禁止拖曳、點擊配置或由自動排盤裝入棋盤；背包與商店改以極簡淡化標籤（`需【武器】`）呈現，商店購買不符當前武器技能時改為原按鈕二次點擊確認（無額外彈窗）。
+- **怪物靈魂近戰／遠程分流與整體數值重平衡**（`src/souls.js`、`src/ui.js`、`src/game.js`）：盾劍與雙刃裝備 `thorn`／`skyray`／`stag` 不再獲得遠距投射物或遠程穿刺，改為近身毒棘橫掃、落地雷風震波與自身周圍古木纏根環；同步為 7 種靈魂補齊獨立內置冷卻、收斂高傷害倍率與覺醒滿階倍率（`×2.2 → ×1.72`），靈魂面板依當前武器動態顯示對應形態說明。
+- **城鎮中央噴水池居中與華麗水景、街燈晝夜自動點燈**（`src/models.js`、`src/town.js`、`src/game.js`）：修正噴水池與許願互動點位至廣場正中 `(0, 0)`，升級八角三層金邊石池、12 道拋物線弧形水柱、水面擴散漣漪、上升水霧粒子與夜間金藍光暈；城鎮街燈隨晝夜漸進自動點燈，具備暖焰搖曳、光球、半透明體積光錐、地面光暈與繞行流螢。
+- 驗證：`node build.mjs`、7 項離線核心測試全數通過（含第 65 項 `WEAPON-SKILL-LOCK-SOUL-BALANCE-FOUNTAIN-LAMPS`）。
+
 ## 2026-11-28 獨立創意角色頁「星燈旅人護照與星盤手札」
 
 - **屬性與天賦祝福獨立分頁**（`src/index.html`、`src/ui.js`、`src/game.js`、`src/ui_layers.js`）：將「角色屬性」與「天賦與祝福」由背包介面抽離，打造獨立非阻擋式雙頁翻開手札 `#charModal`（快捷鍵 `U`、右下角 `#dockChar` 附未配點呼吸金點提示、點擊左下等級徽章亦可開啟）。

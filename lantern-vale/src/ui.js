@@ -6,7 +6,7 @@ import { bindWorldMap } from './worldmap.js';
 import { bindCharacters } from './characters.js';
 import { buildPanels } from './panels.js';
 import { loadSettings, applySettings, buildSettingsUI, syncHotbarKeyLabels } from './settings.js';
-import { CLASSES, bindPuzzleUI } from './puzzle.js';
+import { CLASSES, bindPuzzleUI, skillCooldown, skillManaCost } from './puzzle.js';
 import { dayInfo, findSecondClass } from './world_alive.js';
 import { bindRegionMap } from './region_map.js';
 import { navigationTarget, describeMapTarget } from './map_navigation.js';
@@ -20,7 +20,7 @@ import * as THREE from 'three';
 import { legacyGearRank, resolveArtId, itemIconUrl } from './itemdb.js';
 import { RARITY, SLOTS, itemLines, itemScore, BOONS, deserializeItem, tierInfo, CORRUPT_COST, corruptItem } from './loot.js';
 import { activeMountDef, mountStatuses, unlockMountSaddle } from './mounts.js';
-import { MONSTER_SOULS, SOUL_SLOTS, ensureSouls, equipSoul, unequipSoul, soulTier } from './souls.js';
+import { MONSTER_SOULS, SOUL_SLOTS, ensureSouls, equipSoul, unequipSoul, soulTier, resolveSoulEffect } from './souls.js';
 import { DENSITY_TIERS, LEAGUE_MECHANICS, ensureAtlas, setAtlasDensity, toggleAtlasMechanic, computeAtlasSummary, atlasCraftCost } from './atlas.js';
 import { TIDE_PHASES, ULTIMATES, MICRO_BUFFS, lootMultForTide, castUltimate, cycleUltimate, activateCurseShrine } from './tide.js';
 import { getKillStreakTier, getEscalationProfile } from './survivor.js';
@@ -104,7 +104,7 @@ export class UI {
       setMenu(false, true);
     }, true);
     $('btnMute').onclick = () => { game.audio.init(); const m = game.audio.toggleMute(); $('btnMute').textContent = m ? '🔇 音效：關' : '🔊 音效：開'; };
-    const dbgBtn = $('btnDebug'); if (dbgBtn) dbgBtn.onclick = () => { $('menuPop')?.classList.add('hide'); game.dbg?.toggle?.(); };
+    const dbgBtn = $('btnDebug'); if (dbgBtn && game.dbg?.allowed === false) dbgBtn.style.display = 'none'; else if (dbgBtn) dbgBtn.onclick = () => { $('menuPop')?.classList.add('hide'); game.dbg?.toggle?.(); };
     const rosBtn = $('btnSimRoster'); if (rosBtn) rosBtn.onclick = () => { $('menuPop')?.classList.add('hide'); this.toggleSimRoster(game); };
     $('btnZoneShards').onclick = () => this.openPanel('shards');
     const netBox = $('netBox'); if (netBox) netBox.onclick = () => {
@@ -548,11 +548,13 @@ export class UI {
   renderSouls(game) {
     const root = $('soulsRoot'); if (!root) return;
     const s = ensureSouls(game.meta.p);
+    const curWeapon = game.meta.p.weapon || 'staff';
     const slotBar = Object.entries(SOUL_SLOTS).map(([slotKey, meta]) => {
       const eqId = s.equipped[slotKey], eqDef = eqId ? MONSTER_SOULS[eqId] : null;
+      const eqEff = eqDef ? resolveSoulEffect(eqDef.id, curWeapon) : null;
       return `<div class="soul-card ${eqDef ? 'on' : ''}">
         <div><b>${meta.icon} ${meta.name}</b> <small style="color:#4e2e20">（${meta.desc}）</small></div>
-        ${eqDef ? `<div><b>${eqDef.icon} ${eqDef.name} — ${eqDef.title}</b><div style="font-size:12px;margin-top:3px">${eqDef.desc}</div></div>
+        ${eqDef ? `<div><b>${eqDef.icon} ${eqDef.name} — ${eqEff.title}</b><div style="font-size:12px;margin-top:3px">${eqEff.desc}</div></div>
           <button type="button" class="btn small" data-unequip-soul="${slotKey}">卸下靈魂</button>`
           : '<div style="color:#4e2e20;font-size:12px">尚未鑲嵌靈魂（擊敗魔物吸收後點擊下方卡片即可鑲嵌）</div>'}
       </div>`;
@@ -561,21 +563,23 @@ export class UI {
       const owned = s.owned.includes(def.id);
       const isEq = s.equipped[def.slot] === def.id;
       const st = owned ? soulTier(game.meta.p, def.id) : null;
-      const starLine = st ? `<span style="color:#793e0a;font-weight:900">${'★'.repeat(st.tier)}${'☆'.repeat(5 - st.tier)}</span> <small style="color:#4e2e20">${st.nextNeed ? `碎片 ${st.shards}/${st.nextNeed}` : '滿階覺醒 ×2.2'}</small>` : '';
+      const eff = resolveSoulEffect(def.id, curWeapon);
+      const starLine = st ? `<span style="color:#793e0a;font-weight:900">${'★'.repeat(st.tier)}${'☆'.repeat(5 - st.tier)}</span> <small style="color:#4e2e20">${st.nextNeed ? `碎片 ${st.shards}/${st.nextNeed}` : '滿階覺醒 ×1.72'}</small>` : '';
       return `<div class="soul-card ${isEq ? 'on' : ''} ${owned ? '' : 'locked'}">
         <div style="display:flex;align-items:center;gap:8px"><span style="font-size:26px">${def.icon}</span><div><b>${def.name}</b><div style="font-size:11px;color:#4e2e20">${SOUL_SLOTS[def.slot].icon} ${SOUL_SLOTS[def.slot].name} ${starLine}</div></div></div>
-        <div style="font-size:12px;color:#3b2218"><b>${def.title}</b>：${def.desc}</div>
+        <div style="font-size:12px;color:#3b2218"><b>${eff.title}</b>：${eff.desc}</div>
         <div>${isEq ? '<span style="color:#245b36;font-weight:900">✔ 鑲嵌生效中</span>' : owned ? `<button type="button" class="btn small" data-equip-soul="${def.id}">鑲嵌至${SOUL_SLOTS[def.slot].name}</button>` : '<span style="font-size:12px;color:#5a3826">🔒 擊敗對應魔物吸收取得</span>'}</div>
       </div>`;
     }).join('');
-    root.innerHTML = `<div style="margin-bottom:8px;font-size:13px;color:#5a3826">「怪物即技能」青魔道士系統：擊敗魔物機率吸收靈魂，鑲嵌後直接改造你的移動或攻擊模組！（已收集 <b>${s.owned.length}/${Object.keys(MONSTER_SOULS).length}</b>）</div>
+    root.innerHTML = `<div style="margin-bottom:8px;font-size:13px;color:#5a3826">「怪物即技能」青魔道士系統：擊敗魔物機率吸收靈魂，鑲嵌後依武器型態（近戰／遠程）自動轉化對應模組！（已收集 <b>${s.owned.length}/${Object.keys(MONSTER_SOULS).length}</b>）</div>
       <div class="soul-grid" style="margin-bottom:12px">${slotBar}</div>
       <div class="soul-grid">${cards}</div>`;
     root.querySelectorAll('[data-equip-soul]').forEach(b => b.onclick = () => {
       if (equipSoul(game.meta.p, b.dataset.equipSoul)) {
         game.meta.save(); game.recalc(); game.audio.sfx('classup');
         const def = MONSTER_SOULS[b.dataset.equipSoul];
-        this.toast(`👻 已鑲嵌 ${def.icon} ${def.name}（${def.title}）`, '#d8a8ff');
+        const eff = resolveSoulEffect(def.id, curWeapon);
+        this.toast(`👻 已鑲嵌 ${def.icon} ${def.name}（${eff.title}）`, '#d8a8ff');
         this.renderSouls(game);
       }
     });
@@ -1137,8 +1141,8 @@ export class UI {
         const sc = sk.mod.supports.length;
         sup.hidden = !sc; if (sc) sup.textContent = '+' + sc;
         el.title = `${sk.def.name}：${sk.def.desc}${sc ? '（連動輔助：' + sk.mod.supports.map(s => s.name).join('、') + '）' : ''}`;
-        const maxCd = sk.def.cd * (1 - S.cdr / 100) * (1 - sk.mod.cdr);
-        cd('sk-s' + i, p.skillCds?.[i] || 0, Math.max(0.1, maxCd), false);
+        const maxCd = skillCooldown(sk.def, sk.mod, g.combatPace(), S.cdr, p.statuses?.overload > 0);
+        cd('sk-s' + i, p.skillCds?.[i] || 0, maxCd, p.mana < skillManaCost(sk.def, sk.mod));
       } else {
         ic.textContent = '+'; sn.textContent = t(lang, 'skEmpty'); sup.hidden = true; el.title = '點擊開啟技能拼圖 (K) 裝備技能';
         cd('sk-s' + i, 0, 1, true);
@@ -1714,9 +1718,42 @@ export class UI {
       });
     }
   }
-  showBoons(g, choices) {
+  showBoons(g, choices, { heading = '選擇一份祝福', onPick = null, talentTree = null } = {}) {
     this.boonChoices = choices;
+    this.boonPick = onPick;
     const el = $('boons'); el.classList.remove('hide');
+    el.querySelector('h2').textContent = heading;
+    const tree = el.querySelector('#classTalentTree');
+    tree.hidden = !talentTree;
+    tree.replaceChildren();
+    if (talentTree) {
+      const root = document.createElement('b');
+      root.textContent = talentTree.root ? '燈芯扎根 · 已點亮' : '燈芯扎根 · 1 點';
+      tree.append(root);
+      const paths = document.createElement('div');
+      paths.className = 'talent-paths';
+      talentTree.branches.forEach(([name, description], index) => {
+        const branch = document.createElement('div');
+        const rank = talentTree.branch === index ? talentTree.rank : 0;
+        const title = document.createElement('strong');
+        title.textContent = name;
+        const copy = document.createElement('small');
+        copy.textContent = description;
+        const nodes = document.createElement('span');
+        nodes.setAttribute('aria-label', `${name}已點亮 ${rank} 級`);
+        for (let i = 1; i <= 4; i++) {
+          const node = document.createElement('i');
+          node.textContent = i <= rank ? '◆' : '◇';
+          node.classList.toggle('lit', i <= rank);
+          node.classList.toggle('locked', i > talentTree.limit);
+          node.title = i > talentTree.limit ? '二轉後解鎖' : `第 ${i} 級`;
+          nodes.append(node);
+        }
+        branch.append(title, nodes, copy);
+        paths.append(branch);
+      });
+      tree.append(paths);
+    }
     el.querySelector('.cards').innerHTML = choices.map((b, i) => `<button class="card" data-i="${i}"><div class="bicon">${b.icon}</div><div class="bname">${b.name}</div><div class="bdesc">${b.desc}</div><div class="key">${i + 1}</div></button>`).join('');
     el.querySelectorAll('.card').forEach(c => c.onclick = () => this.pickBoonIndex(+c.dataset.i));
   }
@@ -1724,7 +1761,10 @@ export class UI {
     if (!this.boonChoices || !this.boonChoices[i]) return;
     const b = this.boonChoices[i]; this.boonChoices = null;
     $('boons').classList.add('hide');
-    this.game.takeBoon(b);
+    const pick = this.boonPick;
+    this.boonPick = null;
+    if (pick) pick(b);
+    else this.game.takeBoon(b);
   }
   runSummary(g) {
     const p = g.player; const secs = Math.round((performance.now() - g.runStart) / 1000);

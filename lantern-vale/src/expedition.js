@@ -174,7 +174,7 @@ export function syncOpeningEncounter(g) {
   lamp.label = '已點亮南門路燈';
   lamp.light.material.color.setHex(0xffdf81);
   if (g.enemies.some(enemy => enemy.openingPractice && !enemy.dead)) return;
-  const boar = g.spawnEnemy('boar', g.meadowLocations['opening-boar'], false);
+  const boar = g.spawnEnemy('boar', g.meadowLocations['opening-boar'], false, { benchmark: true });
   boar.openingPractice = true;
   boar.level = FIELDS[1].level;
   initParts(boar, []);
@@ -199,8 +199,8 @@ export function lightOpeningLamp(g) {
 export function finishOpeningPractice(g) {
   g.meta.p.opening.practice = 'done';
   g.meta.save();
-  g.ui.banner('南門小徑安全了', '打開任務，選擇清剿前哨或重燃路燈。');
   recordOpeningEvent(g, 'practice_complete');
+  if (!g.offerGrowthLesson?.()) g.ui.banner('南門小徑安全了', '打開任務，選擇清剿前哨或重燃路燈。');
 }
 
 export function syncMeadowExpedition(g) {

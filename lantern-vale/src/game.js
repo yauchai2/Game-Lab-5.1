@@ -1,3 +1,5 @@
+import { CLASS_TALENTS, classTalentPoints, readClassTalent, chooseClassTalent } from './class_talents.js';
+import { EMBER_CORE, SLAM_CORE, EMBER_MASTERY_TRIAL, SLAM_MASTERY_TRIAL, canAttemptEmberMastery, emberStage } from './ember_evolution.js';
 import { WEAPON_CUES } from './action_audio.js';
 import { COMBAT_POSES, COMBAT_POSE_LIFETIME } from './combat_feedback.js';
 import { Weather } from './weather.js';
@@ -12,7 +14,7 @@ import { syncLightRings } from './flame_fx.js';
 import { themeKeyFor } from './music_themes.js';
 import { wireFlameAudio } from './flame_audio.js';
 import { buildDungeonScenery } from './dungeon_scene.js';
-import { CLASSES, ensurePuzzle, computeBoard, ALL_GEMS, addGemToBag } from './puzzle.js';
+import { CLASSES, ensurePuzzle, computeBoard, ALL_GEMS, addGemToBag, gemLevel, pickGemDrop, skillCooldown, skillManaCost } from './puzzle.js';
 import { dayInfo, findSecondClass, buildDungeonLandmark, tickSkyFeatures, buildInterior } from './world_alive.js';
 import { buildHarborTown, buildFerryBoat, buildWoodenPier } from './harbor.js';
 import { addGearToBag } from './physbag.js';
@@ -24,7 +26,8 @@ import { BIOMES, mulberry32, clamp, lerp, angleLerp, rand, pick } from './util.j
 import { buildTownScenery, townStoneAt, buildGuildKiosk, buildAwakenAltar, buildWardrobe, buildSheep, TOWN_LAYOUT, buildCottage } from './town.js';
 import { loadSettings, applySettings, buildSettingsUI, DIFFICULTY_MODES } from './settings.js';
 import { triggerHaptic } from './touch.js';
-import { combatPace, getFieldDanger, effectiveArmorMitigation, effectiveAttackSpeed, effectiveCritProfile, enemyStageMultipliers, multiProjDamageScale, triggerCircuitCostAndIcd, meleeLungeDistance, partBreakEfficiency, proximityShieldFactor, isInDonutSafeZone, rangedMoveCommitScale, canTriggerOpeningCrit } from './progression.js';
+import { combatPace, enemyPressure, bossWindup, getFieldDanger, effectiveArmorMitigation, effectiveAttackSpeed, effectiveCritProfile, enemyStageMultipliers, multiProjDamageScale, triggerCircuitCostAndIcd, meleeLungeDistance, partBreakEfficiency, proximityShieldFactor, isInDonutSafeZone, rangedMoveCommitScale, canTriggerOpeningCrit } from './progression.js';
+
 import { pickHotspots, getFieldHotspot, checkTriggerIcd, foldExcessProjectiles, getFerrySchedule, FERRY_BUFF_MS, getWeeklySpireInfo, mentorDamageScale, getClassTeamRole, parseChatCommand, muteUser, unmuteUser, isMutedUser, DEFAULT_FEATURE_FLAGS } from './mmo_protocol.js';
 import { showWeapon, applyCosmetics, buildPlayer, buildNPC, buildSlime, buildThorn, buildBoar, buildMoth, buildSkyRay, buildGolem, buildStag, buildArch, buildHouse, buildFountain, buildBoard, buildStall } from './models.js';
 import { DungeonLobby } from './dungeon_lobby.js';
@@ -41,7 +44,7 @@ import { VfxEngine } from './vfx_engine.js';
 import { resolveArtId, itemIconUrl } from './itemdb.js';
 import { makeItem, itemLines, itemScore, RARITY, SLOTS, rollBoons, BOONS, tierInfo, corruptItem, canEquipItem, itemReqLevel } from './loot.js';
 import { activeMountDef, buildMountMesh } from './mounts.js';
-import { rollSoulDrop, activeSouls, soulTier } from './souls.js';
+import { rollSoulDrop, activeSouls, soulTier, isMeleeWeapon } from './souls.js';
 import { ensureAtlas, computeAtlasSummary } from './atlas.js';
 import { initParts, resolveHitPart, damagePart, partStatusText } from './parts.js';
 import { SURFACE_DEFS, resolveSurfaceReaction, inferElement } from './elements.js';
@@ -54,7 +57,9 @@ import { createAutopilotState, isAutopilotActive, manualSparkMult, toggleAutopil
 import { installDebugger } from './debugger.js';
 import { MEADOW_CAVE, enterMeadowCave, advanceMeadowCave } from './meadow_cave.js';
 import { completeMeadowObjective, syncMeadowExpedition, meadowExpedition, syncOpeningEncounter, lightOpeningLamp, finishOpeningPractice } from './expedition.js';
-import { openingStep, recordOpeningEvent, recordOpeningSupportUse } from './opening.js';
+import { openingStep, recordOpeningEvent, recordOpeningSupportUse, commitCharacterReward } from './opening.js';
+import { availableGrowthLesson, growthLessonRank, mergeGrowthLessons } from './growth_lessons.js';
+import { creditGrowthField, growthFieldCleared, growthTrialFor, growthUsesAlternate, nextGrowthField, recordGrowthRepeat } from './growth_journey.js';
 
 function disposeObj3D(root) {
   if (!root || !root.traverse) return;
@@ -195,7 +200,7 @@ export class Game {
     this.fx = new Particles(this.scene, 700, false);
     this.puffs = new Particles(this.scene, 300, true);
     this.weather = new Weather(this.scene);
-    this.enemies = []; this.projs = []; this.eprojs = []; this.drops = []; this.decals = []; this.exits = []; this.slashes = []; this.rings = [];
+    this.enemies = []; this.projs = []; this.growthEffects = []; this.eprojs = []; this.drops = []; this.decals = []; this.exits = []; this.slashes = []; this.rings = [];
     this.vfx = new VfxEngine(this.scene, { lazy: true });
     this.keys = {}; this.mouse = { x: 0, y: 0, l: false, r: false }; this.aim = new V3();
     this.ray = new THREE.Raycaster(); this.plane = new THREE.Plane(new V3(0, 1, 0), 0);
@@ -405,7 +410,7 @@ export class Game {
     }
     const baseFlaskMax = lv >= 14 ? 3 : lv >= 5 ? 2 : 1;
     if (p.flask) p.flask.max = Math.max(baseFlaskMax, p.flask.max || 1);
-    const sc = findSecondClass(profile.secondClass);
+    const sc = findSecondClass(profile.secondClass, cls.id);
     if (sc) for (const [k, v] of Object.entries(sc.bonuses)) s[k] = (s[k] || 0) + v;
     refreshWick(this); bindWick(this);              // Phase 4: class wick + advancement stance
     if (p.m?.aura) { p.m.aura.visible = !!sc; if (sc && p.m.auraMat) p.m.auraMat.color.setHex(sc.aura); }
@@ -423,7 +428,7 @@ export class Game {
       p.m.root.add(p.m.pilotoAura);
     }
     const pz = ensurePuzzle(profile, cls.id);
-    p.hotbar = computeBoard(pz.presets[pz.activePreset] || [], pz.partyGem?.id || null, profile.weapon);
+    p.hotbar = computeBoard(pz.presets[pz.activePreset] || [], pz.partyGem?.id || null, lv, profile.weapon);
     showWeapon(p.m, profile.weapon);
     applyCosmetics(p.m, profile.cosmetics);
     this.applyCharacterLook();
@@ -543,11 +548,11 @@ export class Game {
     // 自我審查修正：保留 Lv.1(1瓶) → Lv.5(2瓶) → Lv.14(3瓶) 循序藥瓶上限，不再被硬覆蓋回 3
     p.flask.max = baseFlaskMax + B('flask');
     p.flask.charges = Math.min(p.flask.charges, p.flask.max);
-    if (profile.secondClass === 'frostweaver') s.addFire += Math.floor(Math.max(0, s.mana - 35) * 0.12);
+    if (sc?.id === 'frostweaver') s.addFire += Math.floor(Math.max(0, s.mana - 35) * 0.12);
     s.cdr = Math.min(60, s.cdr);
     s.armor = Math.max(0, Math.round(s.armor));
     s.armorMit = Math.round(effectiveArmorMitigation(s.armor) * 100);
-    s.effAtkSpd = effectiveAttackSpeed(s.atkSpd);
+    s.effAtkSpd = effectiveAttackSpeed(s.atkSpd) * combatPace(lv, !!this.ambushTrial).attackBonus;
     p.stats = s; p.specials = specials;
     p.hp = Math.min(p.hp, s.maxHp); p.mana = Math.min(p.mana, s.mana);
   }
@@ -586,7 +591,7 @@ export class Game {
     if (!this.field || this.state === 'title') return;
     this.zoneStates.set(this.field, {
       savedAt: Date.now(),
-      enemies: this.enemies.filter(e => !e.dead && !e.rival && !e.expeditionId && !e.openingPractice).map(e => ({
+      enemies: this.enemies.filter(e => !e.dead && !e.rival && !e.expeditionId && !e.openingPractice && !e.growthTrial).map(e => ({
         type: e.type, x: e.pos.x, z: e.pos.z, hp: e.hp, maxHp: e.maxHp,
         elite: !!e.elite, spawnIndex: e.spawnIndex, level: e.level, legendary: !!e.legendary,
       })),
@@ -689,6 +694,253 @@ export class Game {
       if (entrance) this.spots.push({ kind: 'meadowCave', label: '查看草原洞窟', x: entrance.x, z: entrance.z, top: 4.4 });
     }
     spawnSimAdventurers(this);
+    this.installGrowthStation();
+    this.offerGrowthLesson();
+  }
+  offerGrowthLesson() {
+    if (this.growthPrototype !== 'progression' || this.field !== 1 || this.state !== 'play') return;
+    const meta = this.meta;
+    const job = this.character?.job;
+    const lesson = availableGrowthLesson(meta.p, job);
+    if (!lesson) return;
+    this.state = 'boon';
+    this.ui.showBoons(this, [lesson, { icon: '↩', name: '稍後再學', desc: '下次回到晨光草原可以再選。' }], {
+      heading: lesson.rank === 1 ? '學習永久招式' : '深化永久招式',
+      onPick: async choice => {
+        if (choice !== lesson) { this.state = 'play'; return; }
+        try {
+          await commitCharacterReward(meta, saved => growthLessonRank(saved, job) >= lesson.rank, () => {
+            mergeGrowthLessons(meta.p, { growthLessons: { [job]: lesson.rank } });
+            meta.save();
+            return true;
+          });
+        } catch {
+          // The saved rank below determines whether the lesson can be used.
+        } finally {
+          if (this.meta === meta) {
+            const saved = meta.load();
+            if (growthLessonRank(saved, job) < lesson.rank) {
+              // Keep the previous rank in memory when storage could not be written.
+              if (meta.p.growthLessons) meta.p.growthLessons[job] = growthLessonRank(saved, job);
+              this.ui.toast('未能儲存招式，下次回到晨光草原可以再試。', '#ffc080');
+            } else {
+              mergeGrowthLessons(meta.p, saved);
+              if (this.field === 1 && growthLessonRank(meta.p, job) && nextGrowthField(meta.p) === 1 &&
+                  this.growthMarker && !this.mapPin) {
+                const { x, z } = this.growthMarker.position;
+                this.mapPin = { x, z, label: '地區試煉 · 南門守燈' };
+              }
+              this.ui.toast(lesson.name, '#a4d5ff');
+            }
+            if (this.state === 'boon') this.state = 'play';
+          }
+        }
+      },
+    });
+    return true;
+  }
+  attackGrowthRank() {
+    if (this.dueling) return 0;
+    if (this.growthPrototype === 'progression') {
+      return this.field > 0 || this.caveRun ? growthLessonRank(this.meta.p, this.character?.job) : 0;
+    }
+    if (this.field !== 1) return 0;
+    return this.growthPrototype === 'advanced' ? 2 : this.growthPrototype === 'prototype' ? 1 : 0;
+  }
+  installGrowthStation() {
+    if (this.growthPrototype !== 'progression' || this.field < 1 || this.field > 6 ||
+        ![0, 1].includes(this.character?.job)) return;
+    if (this.field === 1 && this.meta.p.meadowCave?.clears?.normal > 0 &&
+        this.attackGrowthRank() > 0 && creditGrowthField(this.meta.p, 1)) this.meta.save();
+    const { x, z } = this.player.pos;
+    const point = this.world.isLand(x + 3, z) ? { x: x + 3, z } : { x, z };
+    const marker = new THREE.Mesh(new THREE.OctahedronGeometry(0.38), new THREE.MeshBasicMaterial({ color: 0x96d9e8 }));
+    marker.position.set(point.x, this.world.gh(point.x, point.z) + 1.1, point.z);
+    this.growthMarker = marker;
+    this.scene.add(marker);
+    this.spots.push({ ...point, top: 1.5, mesh: marker, kind: 'growthStation', label: '查看地區試煉與招式' });
+    if (nextGrowthField(this.meta.p) === this.field && this.attackGrowthRank() > 0 && !this.mapPin) {
+      this.mapPin = { ...point, label: '地區試煉' };
+    }
+  }
+  openGrowthStation(spot) {
+    if (this.growthTrial?.practice) { this.finishBuildPractice(this.growthTrial); return; }
+    if (this.growthTrial) {
+      this.ui.toast(`試煉進行中 · 第 ${this.growthTrial.wave + 1} 波`, '#a4d5ff');
+      return;
+    }
+    if (this.offerGrowthLesson()) return;
+    const profile = this.meta.p;
+    const job = this.character.job;
+    const trial = this.attackGrowthRank() > 0 ? growthTrialFor(profile, this.field) : null;
+    const alternate = growthUsesAlternate(profile, job);
+    const choices = [];
+    const awakened = findSecondClass(profile.secondClass, job);
+    choices.push({ icon: '◎', name: '構築練習', desc: '用固定配置測命中、傷害與法力。', action: 'buildPractice' });
+    if (classTalentPoints(profile)) choices.push({ icon: '✦', name: '職業天賦', desc: '在試煉點分配或重置職業天賦。', action: 'classTalents' });
+    if (this.field === 6 && !profile.growthJourney?.emberMastery && canAttemptEmberMastery(profile, awakened)) {
+      choices.push({ icon: '✷', name: EMBER_MASTERY_TRIAL.name, desc: EMBER_MASTERY_TRIAL.hint, action: 'emberMastery' });
+    }
+    if (this.field === 6 && !profile.growthJourney?.slamMastery && canAttemptEmberMastery(profile, awakened)) {
+      choices.push({ icon: '✷', name: SLAM_MASTERY_TRIAL.name, desc: SLAM_MASTERY_TRIAL.hint, action: 'slamMastery' });
+    }
+    if (trial) choices.push({ icon: '旗', name: trial.name, desc: trial.hint, action: 'trial' });
+    if (growthFieldCleared(profile, 2)) {
+      const name = job === 1 ? (alternate ? '扇射' : '穿列') : (alternate ? '收尾震波' : '前推劍氣');
+      const desc = alternate ? '切回角色已有的原分支。'
+        : job === 1 ? '一支箭先以原傷害命中，穿過後以較弱傷害再命中一個目標。'
+          : '持盾第三擊向前送出一段短劍氣，補打原招未命中的目標。';
+      choices.push({ icon: '⇄', name: '切換至' + name, desc, action: 'switch' });
+    }
+    const next = nextGrowthField(profile);
+    const heading = !this.attackGrowthRank() ? '先完成草原首戰'
+      : next ? `成長路線 · 下一站 ${FIELDS[next].name}` : '第一章完成 · 進階試煉';
+    choices.push({ icon: '↩', name: '返回', desc: '關閉試煉選單。' });
+    this.state = 'boon';
+    this.ui.showBoons(this, choices, { heading, onPick: option => {
+      this.state = 'play';
+      if (option.action === 'buildPractice') { this.openBuildPractice(spot); return; }
+      if (option.action === 'classTalents') { this.openClassTalents(spot); return; }
+      if (['trial', 'emberMastery', 'slamMastery'].includes(option.action)) {
+        const mastery = option.action !== 'trial' ? option.action : null;
+        if (mastery && !canAttemptEmberMastery(profile, findSecondClass(profile.secondClass, this.character.job))) return;
+        this.growthTrial = { ...(mastery === 'slamMastery' ? SLAM_MASTERY_TRIAL : mastery ? EMBER_MASTERY_TRIAL : trial), mastery, emberTargets: mastery ? new Set() : null, flasksUsed: 0, x: spot.x, z: spot.z, heading: this.player.facing, wave: 0 };
+        this.spawnGrowthWave();
+      } else if (option.action === 'switch') {
+        profile.growthJourney.loadouts ||= {};
+        profile.growthJourney.loadouts[job] = { alternate: !alternate, changed: Date.now() };
+        this.meta.save();
+        this.ui.toast(option.name, '#a4d5ff');
+      }
+    } });
+  }
+  openBuildPractice(spot) {
+    const choices = [
+      { icon: '◎', name: '單體木樁', desc: '一個固定單體，練習 12 秒。', offsets: [[5, 0]] },
+      { icon: '✦', name: '分散群怪', desc: '六個分散木樁，測試每招能覆蓋幾多個。', offsets: [[4,-3],[4,0],[4,3],[7,-3],[7,0],[7,3]] },
+      { icon: '◈', name: '首領收招', desc: '每四秒只開放第一秒命中。', offsets: [[5, 0]], window: true },
+      { icon: '↩', name: '返回', desc: '返回試煉選單。' },
+    ];
+    this.state = 'boon';
+    this.ui.showBoons(this, choices, { heading: '構築練習', onPick: choice => {
+      this.state = 'play';
+      if (!choice.offsets) { this.openGrowthStation(spot); return; }
+      const time = this.time;
+      const trial = { name: choice.name, practice: true, started: time, window: choice.window,
+        damage: 0, hitTargets: new Set(), manaSpent: 0 };
+      this.growthTrial = trial;
+      const facing = this.player.facing;
+      for (const [forward, side] of choice.offsets) {
+        const x = spot.x + Math.sin(facing) * forward + Math.cos(facing) * side;
+        const z = spot.z + Math.cos(facing) * forward - Math.sin(facing) * side;
+        if (!this.world.isLand(x, z)) continue;
+        const enemy = this.spawnEnemy('slime', { x, z }, false);
+        enemy.growthTrial = trial;
+        enemy.stun = 30;
+      }
+      this.ui.banner(trial.name, '練習 12 秒 · 可隨時回試煉點結算。');
+      this.growthEffects.push({ remaining: 12, release: () => this.finishBuildPractice(trial) });
+    } });
+  }
+  finishBuildPractice(trial) {
+    if (this.growthTrial !== trial) return;
+    this.growthTrial = null;
+    for (const enemy of this.enemies) {
+      if (enemy.growthTrial !== trial || enemy.dead) continue;
+      enemy.dead = true;
+      this.scene.remove(enemy.m.root);
+      disposeObj3D(enemy.m.root);
+    }
+    this.ui.banner(trial.name + ' · 結算', `命中 ${trial.hitTargets.size} 個目標 · 傷害 ${trial.damage} · 法力消耗 ${trial.manaSpent}`);
+  }
+  openClassTalents(spot) {
+    const profile = this.meta.p, job = this.character.job;
+    const awakened = findSecondClass(profile.secondClass, job);
+    const current = readClassTalent(profile, job, awakened);
+    const points = classTalentPoints(profile);
+    const choices = [];
+    if (!current.root) choices.push({ icon: '✦', name: '燈芯扎根', desc: '投入第一點，職業機制充滿時回復少量法力。', action: 'root' });
+    if (current.root && current.rank + 1 < points && current.rank < (awakened ? 4 : 2)) {
+      CLASS_TALENTS[job].forEach(([name, desc], branch) => {
+        if (current.branch === null || current.branch === branch) {
+          choices.push({ icon: '✦', name: name + ' · ' + (current.rank + 1), desc, action: String(branch) });
+        }
+      });
+    }
+    if (current.root) choices.push({ icon: '⟲', name: '免費重置', desc: '退回本職業所有天賦點。', action: 'reset' });
+    choices.push({ icon: '↩', name: '返回', desc: '返回試煉選單。', action: 'back' });
+    this.state = 'boon';
+    this.ui.showBoons(this, choices, {
+      heading: `職業天賦 · 餘下 ${points - Number(current.root) - current.rank} 點`,
+      talentTree: { ...current, limit: awakened ? 4 : 2, branches: CLASS_TALENTS[job] },
+      onPick: choice => {
+        this.state = 'play';
+        if (choice.action === 'back') { this.openGrowthStation(spot); return; }
+        if (chooseClassTalent(profile, job, awakened, choice.action)) {
+          this.player.talentCharge = 0;
+          this.player.talentWard = 0;
+          this.meta.save();
+        }
+        this.openClassTalents(spot);
+      },
+    });
+  }
+  classTalent() {
+    if (this.growthPrototype !== 'progression' || this.dueling) return {};
+    const job = this.character?.job ?? 0, profile = this.meta.p;
+    return readClassTalent(profile, job, findSecondClass(profile.secondClass, job));
+  }
+  spawnGrowthWave() {
+    const trial = this.growthTrial;
+    const sine = Math.sin(trial.heading), cosine = Math.cos(trial.heading);
+    for (const [type, forward, side] of trial.waves[trial.wave]) {
+      const x = trial.x + forward * sine + side * cosine;
+      const z = trial.z + forward * cosine - side * sine;
+      const point = this.world.isLand(x, z) ? { x, z }
+        : this.world.randomWalkable(this.rng, this.player.pos, forward);
+      const enemy = this.spawnEnemy(type, point, false);
+      enemy.growthTrial = trial;
+      if (trial.emberTargets) {
+        enemy.hp = enemy.maxHp *= 1.2;
+        enemy.dmg *= 1.15;
+      }
+    }
+    this.ui.banner(trial.name, `第 ${trial.wave + 1} / ${trial.waves.length} 波 · ${trial.hint}`);
+  }
+  finishGrowthWave(trial) {
+    if (this.growthTrial !== trial || this.enemies.some(enemy => enemy.growthTrial === trial && !enemy.dead)) return;
+    if (++trial.wave < trial.waves.length) {
+      this.spawnGrowthWave();
+      return;
+    }
+    this.growthTrial = null;
+    if (this.boss?.growthTrial === trial) { this.boss = null; this.ui.bossBar(false); }
+    if (trial.emberTargets) {
+      const profile = this.meta.p;
+      if (trial.emberTargets.size >= 4 && canAttemptEmberMastery(profile, findSecondClass(profile.secondClass, this.character.job))) {
+        if (!profile.growthJourney[trial.mastery]) {
+          profile.growthJourney[trial.mastery] = true;
+          addGemToBag(profile, trial.mastery === 'slamMastery' ? SLAM_CORE : EMBER_CORE);
+          this.meta.save();
+        }
+        this.ui.banner(trial.name + ' · 完成', '把專屬終局核心貼近對應技能，手動命中四次可蓄滿。');
+      } else {
+        this.ui.banner(trial.name + ' · 未達條件', `手動技能命中 ${trial.emberTargets.size}/4 名試煉敵人，可以再挑戰。`);
+      }
+      return;
+    }
+    if (creditGrowthField(this.meta.p, this.field)) {
+      this.meta.save();
+      const next = nextGrowthField(this.meta.p);
+      const instruction = this.field === 2 ? '已開放第二套攻擊配置，回試煉點可切換。'
+        : next ? `下一站：${FIELDS[next].name}` : '各區已開放進階試煉。';
+      this.ui.banner(next ? trial.name + ' · 完成' : '鹿王已倒下 · 第一章完成', instruction);
+      this.offerGrowthLesson();
+    } else {
+      const repeat = recordGrowthRepeat(this.meta.p, this.field);
+      if (repeat) this.meta.save();
+      this.ui.banner(trial.name + ' · 完成', '下一輪會更換敵人編組。回到試煉點可先換配置。');
+    }
   }
   startMeadowCave(tier) {
     if (!Object.hasOwn(MEADOW_CAVE, tier)) return false;
@@ -854,6 +1106,9 @@ export class Game {
     this._fadedMats?.clear();
     this._lastHitMats = null;
     for (const e of this.enemies) dropObj(e.m.root);
+    if (this.growthMarker) dropObj(this.growthMarker);
+    this.growthMarker = this.growthTrial = null;
+    this.player.talentCharge = this.player.talentWard = this.player.partyWard = 0;
     for (const a of [...this.projs, ...this.eprojs, ...this.decals, ...this.slashes, ...this.rings]) dropObj(a.mesh);
     for (const d of this.drops) dropObj(d.g);
     for (const k of this.pickups) dropObj(k.g); this.pickups = [];
@@ -861,13 +1116,14 @@ export class Game {
     for (const x of this.exits) dropObj(x.g);
     for (const w of this.player.wisps) dropObj(w.mesh);
     this.player.wisps = [];
-    this.enemies = []; this.projs = []; this.eprojs = []; this.decals = []; this.drops = []; this.exits = []; this.slashes = []; this.rings = [];
+    this.enemies = []; this.projs = []; this.growthEffects = []; this.eprojs = []; this.decals = []; this.drops = []; this.exits = []; this.slashes = []; this.rings = [];
     this.vfx?.clear();
     this.fx.clear(); this.puffs.clear();
     const town = depth === -1, harbor = depth === -2, anyTown = town || harbor;
-    if (this.townGroup) { dropObj(this.townGroup); this.townGroup = null; this.chimneys = null; }
+    if (this.townGroup) { dropObj(this.townGroup); this.townGroup = null; this.chimneys = null; this.townFountain = null; this.townLamps = null; }
     for (const b of this.bots) this.removeRemote(b); this.bots = [];
     this.dbg?.log?.(`[ZONE] 載入 ${this.zone}`);
+    this.dbg?.onZoneLoaded?.();
     const bi = (title || anyTown) ? 0 : this.biomeFor(depth);
     const B = ambushRoom ? {
       ...BIOMES[0], name: '岔道伏擊', ground: 0xa4a8b3, sky: 0xe3e7ef, sun: 0xffffff,
@@ -969,7 +1225,7 @@ export class Game {
     }
     p.y = 0; p.vy = 0; p.air = false; p.climbing = false; p.stamina = 100; p.lastLow.set(p.pos.x, 0, p.pos.z);
     this.world.computeFlow(p.pos.x, p.pos.z);
-    this.musicKey = themeKeyFor({ title, town: anyTown, boss, field: this.field, biomeKey: B.key }); this.audio.setMusic(this.musicKey, 0);
+    this.musicKey = themeKeyFor({ title, town, harbor, boss, cave, field: this.field, biomeKey: B.key }); this.audio.setMusic(this.musicKey, 0);
   }
 
   makeExit(e, type) {
@@ -1017,14 +1273,14 @@ export class Game {
       for (const type of wv.enemies) {
         const separated = firstPatrol && type === 'thorn';
         const pos = this.world.randomWalkable(random, anchor, separated ? 10 : 6);
-        const enemy = this.spawnEnemy(type, pos, false);
+        const enemy = this.spawnEnemy(type, pos, false, { boss: !!wv.champion });
         if (type === 'boar') enemy.chargeRecoveryS = wv.boarChargeRecoveryS;
         if (type === 'slime') enemy.meadowPounce = true;
         if (!wv.champion) continue;
         enemy.expeditionName = wv.name;
         enemy.expeditionTier = this.caveRun.tier === 'elite' ? 2 : 1;
         enemy.maxHp = enemy.hp *= 2.2;
-        enemy.dmg *= 0.82;
+        enemy.dmg *= 0.85;
         enemy.m.root.scale.setScalar(1.55);
         enemy.r *= 1.55;
         initParts(enemy);
@@ -1062,7 +1318,7 @@ export class Game {
     }
   }
 
-  spawnEnemy(type, pos, elite) {
+  spawnEnemy(type, pos, elite, { boss = type === 'stag', benchmark = !!this.ambushTrial } = {}) {
     const d = this.field ? FIELDS[this.field].level / 2 : this.depth;
     const lv = this.caveRun ? MEADOW_CAVE[this.caveRun.tier].level : this.towerFloor > 0 ? Math.min(30, 3 + Math.floor(this.towerFloor * 0.6)) : this.field ? FIELDS[this.field].level : (1 + this.depth * 3);
     const difficulty = this.ambushTrial ? 'standard' : this.settings?.difficulty;
@@ -1070,6 +1326,7 @@ export class Game {
     const pace = combatPace(lv, !!this.ambushTrial);
     const partyHp = 1 + 0.22 * Math.max(0, (this.dungeon.run?.count || 1) - 1);
     const stageMul = enemyStageMultipliers(lv);
+    const pressure = enemyPressure({ boss, elite, benchmark });
     const scale = (lv <= 5 ? (1 + (lv - 1) * 0.22) : (1.88 * Math.pow(1.095, lv - 5))) * diff.enemyHp * stageMul.hpMul * pace.enemyHp * partyHp;
     const dmgScale = (lv <= 5 ? (1 + (lv - 1) * 0.18) : (1.72 * Math.pow(1.07, lv - 5))) * diff.enemyDmg * stageMul.dmgMul * pace.enemyDamage;
     const atlas = (!this.caveRun && !this.field && this.depth >= 0) ? computeAtlasSummary(ensureAtlas(this.meta.p)) : null;
@@ -1140,10 +1397,10 @@ export class Game {
     const random = this.ambushTrial ? this.rng : Math.random;
     const e = {
       type, m, pos: new V3(pos.x, 0, pos.z), vel: new V3(), knock: new V3(), facing: random() * 6,
-      hp: DEF.hp * scale * (elite ? 2.8 : 1) * (type === 'stag' && !this.field ? 1 / scale : 1), dmg: DEF.dmg * dmgScale * (elite ? 1.35 : 1),
-      spd: DEF.spd * 1.12 * (elite ? 1.18 : 1), r: DEF.r * s, flying: !!DEF.flying, alt: DEF.alt || 0, groundedT: 0,
+      hp: DEF.hp * scale * pressure.hp * (elite ? 2.8 : 1) * (type === 'stag' && !this.field ? 1 / scale : 1), dmg: DEF.dmg * dmgScale * pressure.damage * (elite ? 1.35 : 1),
+      spd: DEF.spd * 1.12 * pressure.movement * (elite ? 1.18 : 1), r: DEF.r * s, flying: !!DEF.flying, alt: DEF.alt || 0, groundedT: 0,
       state: 'move', t: 0, cd: 1 + random() * 1.5, stun: 0, slow: 0, flash: 0, elite, ph: random() * 10,
-      hitCd: 0,
+      hitCd: 0, attackTempo: pressure.tempo, mitigation: pressure.mitigation,
     };
     e.maxHp = e.hp;
     initParts(e);
@@ -1213,20 +1470,33 @@ export class Game {
   hitEnemy(e, hit, kx = 0, kz = 0, opts = {}) {
     if (e.openingHidden) return;
     if (e.dead) return;
+    if (e.growthTrial?.practice) {
+      if (opts.dungeonBot) return;
+      const practice = e.growthTrial;
+      if (!practice.window || (this.time - practice.started) % 4 < 1) {
+        practice.damage += Math.max(0, Math.round(hit.dmg || 0));
+        practice.hitTargets.add(e);
+        this.ui.dmgNum(e.pos.x, e.pos.y + 1.2, e.pos.z, hit.dmg, hit.crit ? 'crit' : '');
+      }
+      return;
+    }
     const p = this.player;
     e.statuses = e.statuses || { poison: 0, freeze: 0, burn: 0, shock: 0 };
     let mult = 1;
-    if (e.vuln > 0) mult *= 1.3;
+    if (e.vuln > 0) mult *= 1.16;
     if (e.brokenWeakens?.has('armor')) mult *= 1.3;
     if (e.statuses.shock > 0) mult *= 1.25;
     if (e.wet > 0 && opts.shock) mult *= 1.2;
-    if (p.statuses?.overload > 0) mult *= 1.25;
+    if (p.statuses?.overload > 0) mult *= 1.12;
     if (p.realmRule?.id === 'lantern_glow' && Math.hypot(e.pos.x - p.pos.x, e.pos.z - p.pos.z) <= (p.realmRule.lightRadius || 12.5)) {
       mult *= (p.realmRule.dmgBonus || 1.25);
     }
     // Phase B1：越級風險機制（怪物高出玩家 ≥6 級時減傷 45%，防低等跨區白嫖）
     if ((e.level || 1) - (this.meta.p.level || 1) >= 6) mult *= 0.55;
     if ((e.type === 'stag' || e.isWorldBoss || e.isTideBoss) && (p.bossDmgPct || 0) > 0) mult *= (1 + p.bossDmgPct / 100);
+    if (e.mitigation && !e.brokenWeakens?.has('armor') && (e.t >= (e.chargeRecoveryS || 0) || e.state !== 'rest')) {
+      mult *= 1 - e.mitigation;
+    }
     let dmg = Math.round(hit.dmg * mult);
     const isAimInterrupt = !opts.isDoT && e.type === 'thorn' && e.state === 'aim';
     if (isAimInterrupt) {
@@ -1320,18 +1590,24 @@ export class Game {
     }
     this.ambushTrial?.enemyHit(e, Math.min(dmg, e.hp), opts.isDoT);
     if (!opts.dungeonBot && this.dungeon.run) this.dungeon.run.lastFight = this.time;
-    const sharedParts = this.dungeon.sharesStagParts(e);
+    // Dungeon combat sync is optional when the lobby lacks the newer protocol.
+    const sharedParts = this.dungeon.sharesStagParts?.(e);
+
     const sharedPartHit = sharedParts && this.getPartHit(e, dmg, opts);
     const partFraction = sharedPartHit ? [sharedPartHit.part.id, sharedPartHit.damage / sharedPartHit.part.maxHp] : undefined;
     if (!this.dungeon.damage(e, dmg, opts.dungeonBot, !opts.isDoT, partFraction)) e.hp -= dmg;
     e.flash = 0.14;
     if (e.isWorldBoss) onWorldBossHit(this, e, dmg, true);
+    if (this.growthPrototype === 'progression' && this.field === 1 && dmg > 0 && !opts.dungeonBot &&
+        this.dynEvent?.active && this.dynEvent.targets?.includes(e) && !isAutopilotActive(this)) {
+      this.dynEvent.growthContributed = true;
+    }
     if (!opts.isDoT) {
       // 加強打擊感：壓扁彈回（squash-and-stretch）、暴擊衝擊環、更強震動與頓幀
       e.squash = hit.crit ? 0.36 : 0.22;
       if (opts.dungeonBot) this.cueAt('hit', e.pos, 13, 0.57);
       else this.audio.sfx(hit.crit ? 'crit' : 'hit');
-      const kb = e.type === 'stag' ? 0.15 : 1.18;
+      const kb = e.mitigation >= 0.2 ? 0.15 : 1.18;
       e.knock.x += kx * kb; e.knock.z += kz * kb;
       if (hit.crit) {
         this.hitstop = Math.max(this.hitstop, 0.055);
@@ -1346,7 +1622,7 @@ export class Game {
         this.rings.push({ mesh: rm, t: 0, max: 0.22, radius: 1.9 });
       }
     }
-    if (opts.stun && e.type !== 'stag') e.stun = Math.max(e.stun, opts.stun);
+    if (opts.stun && e.type !== 'stag') e.stun = Math.max(e.stun, opts.stun * (e.mitigation >= 0.2 ? 0.35 : e.elite ? 0.7 : 1));
     if (e.openingPractice && e.state === 'rest' && e.t < e.chargeRecoveryS && !opts.isDoT && !e.practiceCountered) {
       e.practiceCountered = true;
       this.audio.sfx('perfect');
@@ -1356,41 +1632,38 @@ export class Game {
     p.dmgDealt += dmg;
     this.ui.dmgNum(e.pos.x, e.pos.y + 1.2 * e.m.root.scale.x + (e.type === 'stag' ? 2.5 : 0), e.pos.z, dmg, (hit.crit || opts.aerial) ? 'crit' : hit.fire ? 'fire' : opts.isDoT ? 'heal' : '');
     this.fx.burst(e.pos.x, e.pos.y + 0.6, e.pos.z, hit.crit ? 12 : opts.isDoT ? 3 : 6, { c: hit.fire ? [0xffb040, 0xff7030] : hit.crit ? [0xffe47a, 0xffffff, 0xff9a50] : [0xffffff, 0xfff2b0], s: hit.crit ? 0.13 : 0.1, speed: hit.crit ? 6.5 : 5, up: 3.5, life: 0.38 });
-    if (p.stats.lifeOnHit && !opts.isDoT) this.heal(p.stats.lifeOnHit, false);
-    if (opts.leech && !opts.isDoT) {
-      p.leechBuffT = Math.max(p.leechBuffT || 0, 3.5);
+    if (p.stats.lifeOnHit && !opts.isDoT && !opts.growthSecondary) this.heal(p.stats.lifeOnHit, false);
+    if (opts.leech && !opts.isDoT && !opts.isTrigger && this.time >= (p.gemLeechAt || 0)) {
+      p.gemLeechAt = this.time + 1;
+      p.leechBuffT = 0.8;
       recordOpeningSupportUse(this, 'leech', p.hp < p.stats.maxHp && !!opts.openingLeech);
       this.heal(opts.leech, true);
       this.fx.burst(p.pos.x, p.y + 0.8, p.pos.z, 6, { c: [0xff7a9a, 0x7fe08a], s: 0.09, speed: 2.4, up: 2.2, life: 0.35 });
-    } else if (!opts.isDoT && !opts.isTrigger && (p.leechBuffT || 0) > 0) {
-      this.heal(3, true);
     }
     if (opts.hitstop) this.hitstop = Math.max(this.hitstop, opts.hitstop);
-    // P1 技能邏輯電路：命中觸發器 (CoH) 與暴擊觸發器 (CoC)，消耗原技 40% 法力與 MAX(0.45s, 原CD*35%) 獨立冷卻
-    if (!opts.isDoT && !opts.isTrigger) {
-      const trigIds = [...(opts.triggerOnHit || []), ...(hit.crit ? (opts.triggerOnCrit || []) : [])];
-      if (trigIds.length) {
-        const nowMs = this.time * 1000;
-        const prevAim = this.aim.clone();
-        let aimed = false;
-        for (const tid of trigIds) {
-          const { manaCost, icdMs } = triggerCircuitCostAndIcd(ALL_GEMS[tid]);
-          if (manaCost && p.mana < manaCost) continue;
-          if (!checkTriggerIcd(this.puzzleIcd, `${tid}:${hit.crit ? 'c' : 'h'}`, nowMs, icdMs)) continue;
-          if (manaCost) p.mana = Math.max(0, p.mana - manaCost);
-          if (!aimed) { this.aim.set(e.pos.x, e.pos.y, e.pos.z); aimed = true; }
-          this.execPuzzleSkill(tid, { multi: 0, echo: 0, area: 0, dmgMult: 0.72, fire: false, chain: 0, cdr: 0, frost: 0, leech: 0, shock: 0, split: false, orbit: false, triggerOnHit: [], triggerOnCrit: [] }, 0.72, true);
-        }
-        if (aimed) this.aim.copy(prevAim);
+    if (!opts.isDoT && !opts.isTrigger && this.time >= (p.gemTriggerAt || 0)) {
+      const candidates = new Set([...(opts.triggerOnHit || []), ...(hit.crit ? (opts.triggerOnCrit || []) : [])]);
+      for (const id of candidates) {
+        const def = ALL_GEMS[id];
+        if (!def || gemLevel(id) > (this.meta.p.level || 1) || !p.hotbar.some(skill => skill.id === id)) continue;
+        const { manaCost, icdMs } = triggerCircuitCostAndIcd(def);
+        if (p.mana < manaCost || !checkTriggerIcd(this.puzzleIcd, id, this.time * 1000, icdMs)) continue;
+        p.mana -= manaCost;
+        p.gemTriggerAt = this.time + 1.15;
+        const previousAim = this.aim.clone();
+        this.aim.set(e.pos.x, e.pos.y, e.pos.z);
+        this.execPuzzleSkill(id, { dmgMult: 1, area: 0, multi: 0, chain: 0 }, 0.48, true);
+        this.aim.copy(previousAim);
+        break;
       }
     }
     // 近戰失衡打斷與貼身破綻硬直延長
     const hitDist = Math.hypot(e.pos.x - p.pos.x, e.pos.z - p.pos.z);
-    if (!opts.isDoT && opts.isMelee && e.type !== 'stag' && (e.state === 'aim' || e.state === 'windup' || e.state === 'charge') && (opts.comboStep === 3 || Math.random() < 0.35)) {
+    if (!opts.isDoT && opts.isMelee && !(e.mitigation >= 0.2) && (e.state === 'aim' || e.state === 'windup' || e.state === 'charge') && (opts.comboStep === 3 || Math.random() < 0.35)) {
       e.stun = Math.max(e.stun || 0, 0.45);
       e.state = 'move';
     }
-    if (!opts.isDoT && (p.perfectCritT || 0) > 0 && hitDist <= 4.0) {
+    if (!opts.isDoT && !(e.mitigation >= 0.2) && (p.perfectCritT || 0) > 0 && hitDist <= 4.0) {
       e.stun = Math.max(e.stun || 0, 0.5);
     }
     if (!sharedParts) {
@@ -1405,12 +1678,12 @@ export class Game {
       const elem = inferElement({ fire: hit.fire, slow: opts.slow, frost: opts.frost, shock: opts.shock, water: opts.water });
       if (elem) this.applyElementAt(e.pos.x, e.pos.z, elem, 2.6);
     }
-    // 月影飛蛾之魂（戰鬥槽）：攻擊命中於敵人腳下綻放月光爆裂印記
+    // 月影飛蛾之魂（戰鬥槽）：攻擊命中於敵人腳下綻放月光爆裂印記（冷卻 2.2s）
     if (!opts.isDoT && p.souls?.combat?.id === 'moth' && (this._mothSoulCd || 0) <= this.time) {
-      this._mothSoulCd = this.time + 1.4;
+      this._mothSoulCd = this.time + 2.2;
       const mx = e.pos.x, mz = e.pos.z;
       this.addDecal('circle', mx, mz, 1.8, 0xc08cff, 0.55, null, () => {
-        this.shockRing(mx, mz, 2.1, this.rollDamage(1.35, false), 0xc08cff, 0, { isTrigger: true });
+        this.shockRing(mx, mz, 2.1, this.rollDamage(0.75, false), 0xc08cff, 0, { isTrigger: true });
       });
     }
     if (e.hp <= 0) this.killEnemy(e);
@@ -1434,6 +1707,10 @@ export class Game {
     this.puffs.burst(e.pos.x, 0.3, e.pos.z, 6, { c: 0xffffff, s: 0.4, speed: 1.5, up: 1, g: -1, life: 0.8, grow: 1.4, drag: 3 });
     this.shake = Math.max(this.shake, e.type === 'stag' ? 1 : e.elite ? 0.42 : 0.22);
     if (e.elite || e.type === 'stag') this.camPunch = e.type === 'stag' ? 0.2 : 0.11;
+    if (e.growthTrial) {
+      this.finishGrowthWave(e.growthTrial);
+      return;
+    }
     if (e.openingPractice) {
       finishOpeningPractice(this);
       return;
@@ -1485,7 +1762,15 @@ export class Game {
     if (e.type === 'stag' || e.isTideBoss) this.meta.p.bountyProg.bossKills = (this.meta.p.bountyProg.bossKills || 0) + 1;
     if (e.isWorldBoss) onWorldBossDefeated(this, e);
     if (!autoOn) onPlayerHelpSimKill(this, e);
-    if (e.isDynEvent) onDynEventEnemyKilled(this, e);
+    if (e.isDynEvent) {
+      const contributed = this.dynEvent?.growthContributed;
+      if (onDynEventEnemyKilled(this, e) && contributed && !autoOn && this.field === 1 &&
+          this.growthPrototype === 'progression' && this.attackGrowthRank() > 0 &&
+          creditGrowthField(this.meta.p, 1)) {
+        this.meta.save();
+        this.offerGrowthLesson();
+      }
+    }
     if (!autoOn) {
       const runeDrop = rollRuneDrop(this.meta.p, !!e.elite, e.type === 'stag' || !!e.isTideBoss);
       if (runeDrop) {
@@ -1542,9 +1827,9 @@ export class Game {
       }
     }
     // 技能寶石極稀掉落：精英 2.5%、首領 18%
-    if (!autoOn && ((e.elite && Math.random() < 0.025) || (e.type === 'stag' && Math.random() < 0.18))) {
-      const gPool = Object.keys(ALL_GEMS);
-      const gid = gPool[(Math.random() * gPool.length) | 0];
+    const gemBoss = e.type === 'stag' || e.isTideBoss || !!e.expeditionName && !!this.caveRun;
+    if (!autoOn && (gemBoss || e.elite) && Math.random() < (gemBoss ? 0.18 : 0.025)) {
+      const gid = pickGemDrop({ playerLevel: this.meta.p.level, enemyLevel: e.level, boss: gemBoss });
       if (gid && addGemToBag(this.meta.p, gid)) {
         this.meta.save(); this.audio.sfx('drop3');
         this.ui.toast(`💎 極稀掉落！獲得技能拼圖寶石【${ALL_GEMS[gid].icon} ${ALL_GEMS[gid].name}】（按 K 鑲嵌）`, '#ffd85a');
@@ -1655,6 +1940,12 @@ export class Game {
         // 極限閃避：簡約小字＋銀白殘影與雙層流風閃避動畫（取代青藍光環）
         p.perfectDodgeCd = 3.2;
         p.perfectCritT = 1.5;
+        const talent = this.classTalent();
+        if (this.character?.job === 0 && talent.branch === 1 && talent.rank && p.talentCharge > this.time) {
+          p.talentCharge = 0;
+          this.shockRing(p.pos.x, p.pos.z, 2.2 + talent.rank * 0.15, this.rollDamage(0.7), 0xffcc74, 0,
+            { growthSecondary: true, isTrigger: true });
+        }
         this.hitstop = Math.max(this.hitstop || 0, 0.08);
         this.shake = Math.max(this.shake || 0, 0.2);
         if (this.tide) this.tide.ultCharge = Math.min(100, (this.tide.ultCharge || 0) + 12);
@@ -1712,6 +2003,16 @@ export class Game {
     const armorMit = effectiveArmorMitigation((p.stats.armor || 0) + (p.wickFx?.armor || 0));
     const afterArmor = rawDmg * (1 - armorMit);
     dmg = Math.max(1, Math.round(afterArmor * (1 - elemRes / 100)));
+    if (p.partyWard > 0 && p.partyWardUntil > this.time && !this.dueling) {
+      const absorbed = Math.min(dmg - 1, p.partyWard);
+      p.partyWard -= absorbed;
+      dmg -= absorbed;
+    }
+    if (p.talentWard > 0 && p.talentWardUntil > this.time && !this.dueling) {
+      const absorbed = Math.min(dmg - 1, p.talentWard);
+      p.talentWard -= absorbed;
+      dmg -= absorbed;
+    }
     if (this.runStats) this.runStats.dmgMitigated += Math.max(0, Math.round(rawDmg - dmg));
     this.ambushTrial?.playerHit(Math.min(dmg, p.hp), trialSource, trialAttack);
     p.hp -= dmg; p.iframes = 0.35;
@@ -1994,17 +2295,19 @@ export class Game {
       enemy.state = 'rest';
       enemy.t = 0;
       if (this.state !== 'play' || enemy.stun > 0 || enemy.statuses?.freeze > 0) return;
-      if (enemy.meadowPounce) {
+      if (enemy.meadowPounce || enemy.isTideBoss) {
         enemy.chargeRecoveryS = 0.72;
         this.moveEntity(enemy.pos, x - enemy.pos.x, z - enemy.pos.z, enemy.r);
       } else if (enemy.expeditionName) {
         enemy.chargeRecoveryS = 0.95;
       }
-      this.dungeon.sendAttack(enemy, 'release');
+      this.dungeon.sendAttack?.(enemy, 'release');
       this.resolveMeadowImpact(enemy, x, z, radius, damageMult);
     });
     warning.mesh.position.y = y + 0.16;
-    this.dungeon.sendAttack(enemy, 'warn', [0, x, z, radius, damageMult, duration], warning);
+    enemy.meadowWindup = duration;
+    this.dungeon.sendAttack?.(enemy, 'warn', [0, x, z, radius, damageMult, duration], warning);
+
   }
 
   queueSporeBurst(enemy) {
@@ -2053,21 +2356,32 @@ export class Game {
     const comboSpd = Math.min(18, (this.combo?.count || 0) * 1.2);
     const furySpd = (this.shrineBuffs?.fury || 0) > 0 ? 15 : 0;
     const pace = this.combatPace();
-    const effSpd = effectiveAttackSpeed(p.stats.atkSpd + comboSpd + furySpd);
+    const effSpd = effectiveAttackSpeed(p.stats.atkSpd + comboSpd + furySpd) * pace.attackBonus;
     const aps = pace.attacksPerSecond * (1 + effSpd / 100);
     p.cds.atk = 1 / aps;
     p.cds.action = pace.recovery * 0.55;
     this.ambushTrial?.event('attack');
     const dir = this.aimDir(); p.facing = Math.atan2(dir.x, dir.y);
+    const growthRank = this.attackGrowthRank();
+    const alternateGrowth = growthRank > 0 && this.growthPrototype === 'progression' &&
+      growthUsesAlternate(this.meta.p, this.character?.job);
     p.swing = 1; p.swingT = 0.18; p.swingCount++;
     this.audio.sfx(WEAPON_CUES[this.meta.p.weapon] || 'staffSwing', p.swingCount % 2 ? 1 : 1.1);
     this.markCombatPose(this.meta.p.weapon || 'staff');
     const attack = !p.air && p.walkT > 0 ? 'runAttack' : 'attack';
     p.heroRig?.play(attack, { once: true, speed: 1.25 * pace.animation, fade: 0.045 });
-    if (p.souls?.combat?.id === 'thorn') {
-      for (const ang of [-0.22, 0, 0.22]) {
-        const td = dir.clone().rotateAround(new V2(), ang);
-        this.fireProj(p.pos, td, { speed: 16, mult: 0.45, color: 0x8ad858, size: 0.11, life: 0.75, poison: 4.0, isTrigger: true });
+    if (p.souls?.combat?.id === 'thorn' && (this._thornSoulCd || 0) <= this.time) {
+      this._thornSoulCd = this.time + 1.1;
+      if (isMeleeWeapon(this.meta.p.weapon)) {
+        const cx = p.pos.x + dir.x * 1.4, cz = p.pos.z + dir.y * 1.4;
+        this.shockRing(cx, cz, 2.8, this.rollDamage(0.55, false), 0x78d464, 0, { poison: 2.5, isTrigger: true });
+        this.vfx?.spawnSlash(p.pos.x, p.y, p.pos.z, Math.atan2(dir.x, dir.y), { clean: true, theme: 'poison', scale: 2.4 });
+        this.fx.burst(cx, p.y + 0.5, cz, 8, { c: [0x78d464, 0xb5e080], s: 0.1, speed: 3.5, up: 2, life: 0.35 });
+      } else {
+        for (const ang of [-0.2, 0, 0.2]) {
+          const td = dir.clone().rotateAround(new V2(), ang);
+          this.fireProj(p.pos, td, { speed: 15, mult: 0.36, color: 0x8ad858, size: 0.11, life: 0.6, poison: 2.5, isTrigger: true });
+        }
       }
     }
     // 滑翔俯衝斬擊（Gliding Plunge Dive）：滑翔中按左鍵急速俯衝落地引發大範圍衝擊波
@@ -2079,7 +2393,26 @@ export class Game {
     if (this.meta.p.weapon === 'bow') {
       p.rangedCommitT = 0.24;
       onBasicHit(this, 'bow');
-      this.fireProj(p.pos, dir, { speed: 21, mult: p.air ? 1.15 : .85, color: p.air ? 0x8ef0ff : 0xebd69f, size: .09, life: .85, airShot: p.air }); return;
+      const arrow = { speed: 21, mult: p.air ? 1.15 : .85, color: p.air ? 0x8ef0ff : 0xebd69f, size: .09, life: .85, airShot: p.air };
+      if (alternateGrowth && this.character?.job === 1 && !p.air) {
+        this.fireProj(p.pos, dir, { ...arrow, pierce: 1, growthPierceMultiplier: growthRank === 2 ? 0.5 : 0.4 });
+      } else if (growthRank > 0 && this.character?.job === 1 && !p.air) {
+        const volleyHits = new Set();
+        this.fireProj(p.pos, dir, { ...arrow, volleyHits });
+        for (const angle of [-16, 16]) {
+          const side = dir.clone().rotateAround(new V2(), angle * Math.PI / 180);
+          this.fireProj(p.pos, side, { ...arrow, mult: arrow.mult * 0.30, volleyHits, growthSecondary: true, isTrigger: true });
+        }
+        if (growthRank === 2 && this.time >= (p.growthEchoReadyAt ?? 0)) {
+          p.growthEchoReadyAt = this.time + Math.max(5.5, p.cds.atk * 5.5);
+          const origin = p.pos.clone();
+          const heading = dir.clone();
+          this.growthEffects.push({ remaining: 0.35, release: () => {
+            this.fireProj(origin, heading, { ...arrow, mult: arrow.mult * 0.25, color: 0xa4d5ff, growthSecondary: true, isTrigger: true });
+          } });
+        }
+      } else this.fireProj(p.pos, dir, arrow);
+      return;
     }
     const comboStep = ((p.swingCount - 1) % 3) + 1;
     const job = this.character?.job ?? 0;
@@ -2093,6 +2426,8 @@ export class Game {
     if (p.galeBuff) { mult += 0.6; p.galeBuff = false; }
     let hitAny = false;
     const cover = this.ambushTrial?.cover;
+    const guardWaveHits = growthRank > 0 && job === 0 &&
+      this.meta.p.weapon === 'shield' && comboStep === 3 && !p.air ? new Set() : null;
     for (const e of this.enemies) {
       if (e.dead || hitsAmbushCover(cover, p.pos.x, p.y + 0.6, p.pos.z, e.pos.x, e.pos.z)) continue;
       tmp2.set(e.pos.x - p.pos.x, e.pos.z - p.pos.z);
@@ -2111,6 +2446,7 @@ export class Game {
       } else {
         this.hitEnemy(e, this.rollDamage(mult), tmp2.x * 5, tmp2.y * 5, { hitstop: 0.035, aerial: p.air, isMelee: true, comboStep });
       }
+      guardWaveHits?.add(e);
       hitAny = true;
     }
     if (hitAny) {
@@ -2135,7 +2471,23 @@ export class Game {
       if (deflected > 0) { this.audio.sfx('shieldBash'); triggerHaptic('combo3', this.settings?.haptics !== 0); }
       if (job === 0) {
         this.vfx?.spawnSummon('ground_slam', p.pos.x + dir.x * 1.4, p.y, p.pos.z + dir.y * 1.4, dir.x, dir.y, { theme: 'holy' });
-        this.shockRing(p.pos.x + dir.x * 1.4, p.pos.z + dir.y * 1.4, 2.8, this.rollDamage(1.35), 0xffcf4a, 0.45, { isTrigger: true });
+        this.shockRing(p.pos.x + dir.x * 1.4, p.pos.z + dir.y * 1.4, 2.8, this.rollDamage(1.35), 0xffcf4a, 0.45,
+          { isTrigger: true, recordHits: guardWaveHits });
+        if (guardWaveHits && alternateGrowth) {
+          this.fireProj(p.pos, dir, { speed: 10, mult: 0.78 * 0.30, color: 0xa4d5ff, wave: true,
+            pierce: growthRank === 2 ? 2 : 1, life: 0.48, volleyHits: guardWaveHits,
+            growthSecondary: true, isTrigger: true });
+        } else if (guardWaveHits) {
+          this.shockRing(p.pos.x, p.pos.z, 2.1, this.rollDamage(0.78 * 0.30), 0xa4d5ff, 0,
+            { isTrigger: true, growthSecondary: true, excludeHits: guardWaveHits, recordHits: guardWaveHits });
+          if (growthRank === 2) {
+            const { x, z } = p.pos;
+            this.growthEffects.push({ remaining: 0.35, release: () => {
+              this.shockRing(x, z, 3.2, this.rollDamage(0.78 * 0.20), 0x88bbe9, 0,
+                { isTrigger: true, growthSecondary: true, excludeHits: guardWaveHits, minRadius: 2.1 });
+            } });
+          }
+        }
       } else if (job === 2) {
         this.vfx?.spawnDecal('mana_runes', p.pos.x + dir.x * 2.0, p.y, p.pos.z + dir.y * 2.0, { theme: 'bluefire', scaleStart: 1.0, scaleEnd: 3.4, dur: 0.45 });
         this.fireProj(p.pos, dir, { speed: 18, mult: 1.1, fire: true, color: 0x58d8ff, size: 0.2, life: 0.9, isTrigger: true });
@@ -2160,6 +2512,51 @@ export class Game {
       p.classRes = 0;
       p.classBuffT = 6.0;
       const dir = this.aimDir();
+      const talent = this.classTalent();
+      if (talent.root) p.mana = Math.min(p.stats.mana, p.mana + 2);
+      if (talent.rank) {
+        const forward = (mult, radius, color) => this.shockRing(p.pos.x + dir.x * 2, p.pos.z + dir.y * 2,
+          radius, this.rollDamage(mult), color, 0, { growthSecondary: true, isTrigger: true });
+        const rank = talent.rank;
+        if (cls.id === 0) {
+          p.talentWard = Math.round(p.stats.maxHp * (talent.branch === 0 ? 0.04 + rank * 0.018 : 0.025));
+          p.talentWardUntil = this.time + 6;
+          p.talentCharge = talent.branch === 1 ? this.time + 6 : 0;
+          if (talent.branch === 0 && p.talentWard >= 9 && this.party && this.net.shard && !this.growthTrial?.practice) {
+            this.net.send({ t: 'class_ward', zone: this.zone });
+          }
+        } else if (cls.id === 1) {
+          p.talentCharge = this.time + 6;
+        } else if (cls.id === 2) {
+          if (talent.branch === 0) {
+            const x = p.pos.x + dir.x * 2, z = p.pos.z + dir.y * 2;
+            this.spawnGroundZone('magma', x, z, 1.7 + rank * 0.1, 1.7, 0.25, { fire: true });
+          } else forward(1.5 + rank * 0.08, 2.2, 0xff7434);
+        } else if (cls.id === 3) {
+          if (talent.branch === 0) {
+            p.cds.roll = Math.max(0, p.cds.roll - 0.08 * rank);
+            this.heal(p.stats.maxHp * 0.035, true);
+          } else forward(1.15 + rank * 0.09, 2.3, 0xb381fa);
+        } else if (cls.id === 4) {
+          if (talent.branch === 0) {
+            const x = p.pos.x, z = p.pos.z;
+            this.growthEffects.push({ remaining: 0.8, release: () => {
+              if (!this.dueling && Math.hypot(p.pos.x - x, p.pos.z - z) <= 2.8) {
+                this.heal(p.stats.maxHp * (0.055 + rank * 0.012), true);
+              }
+            } });
+            this.vfx?.spawnSummon('lotus_burst', x, p.y, z, { theme: 'lotus' });
+          } else {
+            this.heal(p.stats.maxHp * 0.09, true);
+            forward(0.65 + rank * 0.08, 2.2, 0xffa5c7);
+          }
+        }
+        if (cls.id >= 2) {
+          this.ui.toast(CLASS_TALENTS[cls.id][talent.branch][0], '#ffd185');
+          this.audio.sfx('boon');
+          return;
+        }
+      }
       if (cls.id === 0) {
         this.vfx?.spawnDecal('holy_ring', p.pos.x, p.y, p.pos.z, { theme: 'holy', scaleStart: 1.2, scaleEnd: 4.2, dur: 1.0 });
         this.ui.toast('🛡️ 【堅壁戰意】滿層！展開聖光護盾 · 下招範圍 +30%', '#ffcf4a');
@@ -2216,23 +2613,62 @@ export class Game {
     this.scene.add(mesh);
     this.beams.push({ mesh, t: 0.22, max: 0.22 });
   }
+  resolveEmberHit(cast, enemy, power) {
+    if (enemy.growthTrial?.mastery === (cast.mastery || 'emberMastery')) enemy.growthTrial.emberTargets?.add(enemy);
+    if (cast.firstHit) return;
+    cast.firstHit = true;
+    const p = this.player;
+    if (cast.core && !cast.charged && this.time >= (p.emberReadyAt || 0)) {
+      p.emberCharge = Math.min(4, (p.emberCharge || 0) + 1);
+      if (p.emberCharge === 4) this.ui.toast('火潮已蓄滿 · 下一發手動飛彈釋放', '#ffbc67');
+    }
+    if (cast.stage < 2) return;
+    const { x, z } = enemy.pos;
+    if (cast.charged && !this.growthTrial?.practice) this.net.send({ t: 'evolution_fx', kind: 'ember', zone: this.zone, x, z });
+    const pulses = cast.charged ? [[0.18, 3.0], [0.67, 5.0], [1.1, 6.6]]
+      : cast.stage >= 3 ? [[0.18, 2.1], [0.49, 2.8]] : [[0.22, 2.1]];
+    for (const [remaining, radius] of pulses) {
+      this.growthEffects.push({ remaining, release: () => {
+        if (this.dueling) return;
+        if (cast.charged) {
+          for (let i = 0; i < 12; i++) {
+            const angle = i * Math.PI / 6;
+            const bx = x + Math.cos(angle) * radius, bz = z + Math.sin(angle) * radius;
+            this.fx.burst(bx, this.world.gh(bx, bz) + 0.12, bz, 2,
+              { c: [0xffae51, 0xff632c], s: 0.18, speed: 2, up: 2, life: 0.32 });
+          }
+        }
+        this.shockRing(x, z, radius, this.rollDamage(power * (cast.charged ? 0.31 : 0.21)),
+          0xff8438, 0, { excludeHits: cast.hits, recordHits: cast.hits, isTrigger: true, growthSecondary: true });
+      } });
+    }
+  }
   shockRing(x, z, radius, hit, color, stun = 0, opts = {}) {
-    const geo = new THREE.RingGeometry(0.85, 1, 32); geo.rotateX(-Math.PI / 2);
+    const { minRadius } = opts;
+    const geo = new THREE.RingGeometry(minRadius === undefined ? 0.85 : minRadius / radius, 1, 32);
+    geo.rotateX(-Math.PI / 2);
     const mesh = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.9, depthWrite: false }));
-    mesh.position.set(x, 0.12, z); mesh.userData.noNormal = true;
+    mesh.position.set(x, opts.growthSecondary || opts.groundedFx ? this.world.gh(x, z) + 0.14 : 0.12, z);
+    mesh.userData.noNormal = true;
+    const ring = { mesh, t: 0, max: 0.3, radius };
+    if (minRadius !== undefined) {
+      mesh.scale.setScalar(radius);
+      ring.onTick = k => { mesh.material.opacity = 0.9 * (1 - k); };
+    }
     this.scene.add(mesh);
-    this.rings.push({ mesh, t: 0, max: 0.3, radius });
+    this.rings.push(ring);
     for (const e of this.enemies) {
-      if (e.dead) continue;
+      if (e.dead || opts.excludeHits?.has(e)) continue;
       const d = Math.hypot(e.pos.x - x, e.pos.z - z);
-      if (d < radius + e.r) {
+      if (d < radius + e.r && (opts.minRadius === undefined || d >= opts.minRadius)) {
+        opts.recordHits?.add(e);
         const k = 6 / Math.max(d, 0.3);
         const ringHit = hit.dmg ? { ...hit, dmg: Math.round(hit.dmg * (0.9 + Math.random() * 0.2)) } : hit;
         this.hitEnemy(e, ringHit, (e.pos.x - x) * k * 0.3, (e.pos.z - z) * k * 0.3, {
-          stun, slow: opts.slow, leech: opts.leech,
+          stun, slow: opts.slow, shock: opts.shock, leech: opts.leech,
           triggerOnHit: opts.triggerOnHit, triggerOnCrit: opts.triggerOnCrit,
           openingFrost: opts.openingFrost, openingLeech: opts.openingLeech,
-          isTrigger: opts.isTrigger, isReaction: opts.isReaction,
+          isTrigger: opts.isTrigger, isReaction: opts.isReaction, growthSecondary: opts.growthSecondary,
         });
       }
     }
@@ -2255,26 +2691,49 @@ export class Game {
       this.ui.toast(`🔒「${def.name}」僅限裝備【${mod.reqWeaponLabel || '對應武器'}】時施放！`, '#ff9a8a');
       return;
     }
-    const manaCost = Math.round((def.mana || 0) * (mod.bluefire ? 0.75 : 1));
+    const manaCost = skillManaCost(def, mod);
     if (manaCost && p.mana < manaCost) {
       if (!this._noManaT || this.time - this._noManaT > 1) { this.ui.toast('法力不足', '#7fb2ff'); this.ui.status?.noMana(); this._noManaT = this.time; }
       return;
     }
+    if (manaCost && this.growthTrial?.practice) this.growthTrial.manaSpent += manaCost;
     if (manaCost) { p.mana -= manaCost; this.ui.mpVial?.impulse((Math.random() - 0.5) * 1.4, 1.3); }
     // 連續施放 3 次技能觸發「魔力過載／狂暴」：液體瓶劇烈沸騰頂起瓶塞，技能傷害 +25%！
     p.castCombo = (p.castComboT > 0 ? p.castCombo : 0) + 1; p.castComboT = 4.2;
     if (p.castCombo >= 3 && p.statuses && p.statuses.overload <= 0) {
       p.statuses.overload = 5.5;
-      this.ui.toast('💢 魔力過載！液體沸騰頂開瓶塞（傷害 +25%）', '#ffd85a');
+      this.ui.toast('💢 魔力過載！液體沸騰頂開瓶塞（傷害 +12%）', '#ffd85a');
       this.ui.hpVial?.impulse(0, 1.8); this.ui.mpVial?.impulse(0, 2.2);
     }
     this.ambushTrial?.event('skill', { skill: def.id });
     const pace = this.combatPace();
     p.cds.action = pace.recovery;
-    p.skillCds[slotIdx] = Math.max(0.12, def.cd * pace.cooldown * (1 - p.stats.cdr / 100) * (1 - mod.cdr) * (p.statuses?.overload > 0 ? 0.8 : 1));
-    const run = (echoScale = 1) => this.execPuzzleSkill(def.id, mod, echoScale);
-    run(1);
-    for (let i = 1; i <= mod.echo; i++) setTimeout(() => { if (this.state === 'play') run(0.65); }, i * 240);
+    p.skillCds[slotIdx] = skillCooldown(def, mod, pace, p.stats.cdr, p.statuses?.overload > 0);
+    const talent = this.classTalent();
+    const rangerCharge = this.character?.job === 1 && talent.rank && p.talentCharge > this.time;
+    const moving = p.vel.x * p.vel.x + p.vel.z * p.vel.z >= 1;
+    const aimed = rangerCharge && talent.branch === 1 && !moving;
+    this.execPuzzleSkill(def.id, mod, aimed ? 1 + 0.035 * talent.rank : 1);
+    if (aimed || (rangerCharge && talent.branch === 0 && moving)) {
+      p.talentCharge = 0;
+      if (!aimed) {
+        const dir = this.aimDir(), volleyHits = new Set();
+        for (const angle of [-0.32, 0.32]) {
+          const d = dir.clone().rotateAround(new V2(), angle);
+          this.fireProj(p.pos, d, { speed: 17, life: 0.6, mult: 0.24 + talent.rank * 0.025,
+            color: 0x72e9a1, size: 0.1, volleyHits, noFold: true, isTrigger: true, growthSecondary: true });
+        }
+      }
+    }
+    if (mod.echo) {
+      const aim = this.aim.clone();
+      this.growthEffects.push({ remaining: 0.32, release: () => {
+        const previous = this.aim.clone();
+        this.aim.copy(aim);
+        this.execPuzzleSkill(def.id, mod, 0.35, true);
+        this.aim.copy(previous);
+      } });
+    }
   }
   execPuzzleSkill(id, mod, scale = 1, isTrigger = false) {
     const p = this.player, dir = this.aimDir();
@@ -2284,8 +2743,8 @@ export class Game {
       p.heroRig?.play('skill', { once: true, force: true, speed: 1.15 * this.combatPace().animation });
       if ((this.character?.job ?? 0) !== 4) this.gainClassRes(this.character?.job === 0 ? 22 : this.character?.job === 2 ? 34 : 1);
     }
-    const vfxTh = mod.vfxTheme || null;
-    if (!isTrigger && scale === 1) {
+    const vfxTh = mod.vfxTheme || ({ fire: 'fire', frost: 'frost', shock: 'thunder' })[ALL_GEMS[id]?.element] || null;
+    if (!isTrigger) {
       this.markCombatPose('cast');
       const theme = vfxTh || ['holy', 'wind', 'bluefire', 'death', 'lotus'][this.character?.job ?? 0];
       this.audio.castAccent(theme);
@@ -2294,40 +2753,103 @@ export class Game {
       if (!mod.vortex) return;
       this.vfx?.spawnDecal('shock_ring', cx, this.world.gh(cx, cz), cz, { theme: vfxTh || 'arcane', scaleStart: rad * 2.1, scaleEnd: 0.5, dur: 0.45, spinY: 4 });
       for (const e of this.enemies) {
-        if (e.dead) continue;
+        if (e.dead || e.mitigation >= 0.2) continue;
         const dx = cx - e.pos.x, dz = cz - e.pos.z, d = Math.hypot(dx, dz);
         if (d > 0.4 && d < rad * 1.55) { e.pos.x += (dx / d) * Math.min(2.4, d * 0.55); e.pos.z += (dz / d) * Math.min(2.4, d * 0.55); }
       }
     };
-    const runeCol = { bolt: 0xffb347, slam: 0xffe3a0, wisp: 0xfff27a, rain: 0x6cb8ff, trap: 0x6fe06a, whirl: 0xff8ab0, mark: 0xd06cff, meteor: 0xff6a30, nova: 0x7ae8ff, prism: 0xffe07a, phantom: 0xb48ae0 }[id] || 0xffe07a;
+    const gem = ALL_GEMS[id];
+    const runeCol = gem?.family ? Number.parseInt(gem.color.slice(1), 16) : { bolt: 0xffb347, slam: 0xffe3a0, wisp: 0xfff27a, rain: 0x6cb8ff, trap: 0x6fe06a, whirl: 0xff8ab0, mark: 0xd06cff, meteor: 0xff6a30, nova: 0x7ae8ff, prism: 0xffe07a, phantom: 0xb48ae0 }[id] || 0xffe07a;
     const rg = new THREE.RingGeometry(0.75, 1.0, 24); rg.rotateX(-Math.PI / 2);
     const rm = new THREE.Mesh(rg, new THREE.MeshBasicMaterial({ color: runeCol, transparent: true, opacity: 0.85, depthWrite: false, side: THREE.DoubleSide }));
     rm.position.set(p.pos.x, p.y + 0.14, p.pos.z); rm.userData.noNormal = true; this.scene.add(rm);
     this.rings.push({ mesh: rm, t: 0, max: 0.34, radius: 2.1 });
     this.fx.burst(p.pos.x, p.y + 0.4, p.pos.z, 8, { c: [runeCol, 0xffffff], s: 0.09, speed: 3.5, up: 2.5, life: 0.38 });
     this.meta.p.deeds = this.meta.p.deeds || {}; this.meta.p.deeds.casts = (this.meta.p.deeds.casts || 0) + 1;
-    const slow = mod.frost ? 2.2 : 0, leech = mod.leech || 0;
+    const slow = Math.max(mod.slow || 0, mod.frost ? 2.2 : 0), leech = mod.leech || 0;
     const areaMul = (1 + p.stats.area / 100) * (1 + mod.area);
-    const dmgMul = mod.dmgMult * scale;
+    const dmgMul = mod.dmgMult * scale * this.combatPace().skillPower;
     const trigOpts = isTrigger ? { isTrigger: true } : { triggerOnHit: mod.triggerOnHit || [], triggerOnCrit: mod.triggerOnCrit || [],
       openingFrost: mod.supports?.some(s => s.id === 'frost'), openingLeech: mod.supports?.some(s => s.id === 'leech'),
     };
-    if (id === 'bolt') {
+    if (gem?.family) {
+      this.execCatalogGem(gem, { dir, mod, slow, areaMul, dmgMul, runeCol, trigOpts, pullVortex, isTrigger });
+    } else if (id === 'bolt') {
       this.audio.sfx('bolt');
-      const n = p.stats.proj + mod.multi, spread = 0.18, mpScale = multiProjDamageScale(n);
+      const evolving = this.growthPrototype === 'progression' && !this.dueling;
+      const stage = evolving ? emberStage(this.meta.p, findSecondClass(this.meta.p.secondClass, this.character?.job)) : 0;
+      const core = stage === 4 && mod.supports?.some(support => support.id === EMBER_CORE);
+      const charged = !isTrigger && core && (p.emberCharge || 0) >= 4 && this.time >= (p.emberReadyAt || 0);
+      const piercing = evolving && stage > 0 && mod.pierce > 0;
+      const n = evolving ? (piercing ? 1 : Math.min(stage ? 3 : 1, Math.max(stage ? 2 : 1, p.stats.proj + mod.multi)))
+        : Math.min(6, p.stats.proj + mod.multi);
+      const spread = evolving ? 0.17 : Math.max(0.1, 0.18 + (mod.spread || 0));
+      const mpScale = multiProjDamageScale(n), volleyHits = new Set();
+      const speed = 17 * (1 + (mod.speed || 0));
+      // All primary shots share a hit set and one manual-cast record.
+      const emberCast = evolving && !isTrigger ? { stage, core, charged, firstHit: false, hits: volleyHits } : null;
+      if (charged) {
+        p.emberCharge = 0;
+        p.emberReadyAt = this.time + 20;
+        this.ui.toast('餘燼火潮', '#ffbc67');
+      }
       for (let i = 0; i < n; i++) {
         const a = (i - (n - 1) / 2) * spread, d = dir.clone().rotateAround(new V2(), a);
         if (i < 3) this.vfx?.spawnMagicMissile(p.pos.x, p.y, p.pos.z, d.x, d.y, vfxTh || 'fire');
-        this.fireProj(p.pos, d, { speed: 17, mult: 1.45 * dmgMul * mpScale, fire: true, color: 0xffb347, size: 0.18, chain: (this.has('chain') ? 1 : 0) + mod.chain, split: !!(mod.split || p.specials.has('splitBolt')), orbit: !!mod.orbit, slow, leech, ...trigOpts });
+        this.fireProj(p.pos, d, { speed, life: (1.1 + (mod.duration || 0)) * 17 / speed,
+          pierce: evolving ? Number(piercing) : mod.pierce || 0, hitRadius: 0.25 * (evolving ? 1 : 1 + mod.area),
+          volleyHits, noFold: true, mult: 1.35 * dmgMul * mpScale * (core ? 0.88 : 1), fire: true, color: 0xffb347, size: 0.18,
+          chain: evolving ? 0 : (this.has('chain') ? 1 : 0) + mod.chain,
+          split: !evolving && !!(mod.split || p.specials.has('splitBolt')), orbit: !evolving && !!mod.orbit,
+          slow, leech, emberCast, ...trigOpts });
+
       }
       p.swing = 1; p.swingT = 0.15;
     } else if (id === 'slam') {
       this.audio.sfx('slam');
-      const R = 3.2 * areaMul * (this.has('quake') ? 1.35 : 1), cx = p.pos.x + dir.x * 1.2, cz = p.pos.z + dir.y * 1.2;
-      this.vfx?.spawnSummon('ground_slam', cx, this.world.gh(cx, cz), cz, dir.x, dir.y, { theme: vfxTh || 'earth' });
-      this.shockRing(cx, cz, R, this.rollDamage(2.2 * dmgMul, mod.fire), mod.fire ? 0xffa050 : 0xffe3a0, 1.1, { slow, leech, ...trigOpts });
-      pullVortex(cx, cz, R);
-      this.puffs.burst(cx, 0.2, cz, 16, { c: [this.biome.rock, this.biome.rockDark, this.biome.dirt], s: 0.25, speed: 5, up: 6, life: 0.8 });
+      const evolving = this.growthPrototype === 'progression' && !this.dueling;
+      const profile = this.meta.p;
+      const stage = evolving ? emberStage(profile, findSecondClass(profile.secondClass, this.character?.job), 'slamMastery') : 0;
+      const core = stage === 4 && mod.supports?.some(support => support.id === SLAM_CORE);
+      const charged = !isTrigger && core && (p.slamCharge || 0) >= 4 && this.time >= (p.emberReadyAt || 0);
+      const radius = evolving ? Math.min(3.2 * areaMul, stage >= 3 ? 4.3 : stage >= 2 ? 3.8 : 3.2)
+        : 3.2 * areaMul * (this.has('quake') ? 1.35 : 1);
+      const x = p.pos.x + dir.x * 1.2, z = p.pos.z + dir.y * 1.2;
+      const hits = new Set();
+      const trial = this.growthTrial;
+      if (!isTrigger && trial?.mastery === 'slamMastery') {
+        for (const enemy of this.enemies) {
+          if (!enemy.dead && enemy.growthTrial === trial && Math.hypot(enemy.pos.x - x, enemy.pos.z - z) < radius + enemy.r) {
+            trial.emberTargets.add(enemy);
+          }
+        }
+      }
+      this.vfx?.spawnSummon('ground_slam', x, this.world.gh(x, z), z, dir.x, dir.y, { theme: vfxTh || 'earth' });
+      this.shockRing(x, z, radius, this.rollDamage(2.2 * dmgMul * (core ? 0.88 : 1), mod.fire), 0xffe3a0, 1.1,
+        { slow, leech, recordHits: hits, ...trigOpts });
+      if (!isTrigger && core && !charged && hits.size && this.time >= (p.emberReadyAt || 0)) {
+        p.slamCharge = Math.min(4, (p.slamCharge || 0) + 1);
+        if (p.slamCharge === 4) this.ui.toast('地裂已蓄滿 · 下一次手動震擊釋放', '#ffe087');
+      }
+      if (charged) {
+        if (!this.growthTrial?.practice) this.net.send({ t: 'evolution_fx', kind: 'slam', zone: this.zone, x, z });
+        p.slamCharge = 0;
+        p.emberReadyAt = this.time + 20;
+        this.ui.toast('根鬚地裂', '#ffe087');
+      }
+      if (!isTrigger && (charged || stage >= 2)) {
+        const pulses = charged ? [[0.32, 6.3], [0.72, 8.0], [1.1, 9.4]]
+          : stage >= 3 ? [[0.42, 4.45]] : [[0.35, 3.9]];
+        for (const [remaining, outer] of pulses) {
+          this.growthEffects.push({ remaining, release: () => {
+            if (this.dueling) return;
+            this.shockRing(x, z, outer, this.rollDamage(dmgMul * 0.42), 0xc2b56d, 0,
+              { excludeHits: hits, recordHits: hits, growthSecondary: true, isTrigger: true });
+          } });
+        }
+      }
+      pullVortex(x, z, radius);
+      this.puffs.burst(x, 0.2, z, 16, { c: [this.biome.rock, this.biome.rockDark, this.biome.dirt], s: 0.25, speed: 5, up: 6, life: 0.8 });
       this.shake = 0.45; p.swing = 1; p.swingT = 0.28;
     } else if (id === 'wisp') {
       this.audio.sfx('wisp');
@@ -2342,11 +2864,24 @@ export class Game {
       p.wispT = 7 + (this.has('swarm') ? 3 : 0);
     } else if (id === 'rain') {
       this.audio.sfx('bolt');
-      const tx = this.aim.x, tz = this.aim.z, waves = 2 + Math.floor(mod.multi / 2), R = 2.8 * areaMul;
+      const tx = this.aim.x, tz = this.aim.z, waves = 2 + mod.multi, R = 2.8 * areaMul;
+      if (mod.rainLane) {
+        const hits = new Set(), radius = 1.45 * Math.min(areaMul, 1.22);
+        for (let step = 0; step < 3; step++) {
+          const distance = step * 2.4 - 1.2;
+          const x = tx + dir.x * distance, z = tz + dir.y * distance;
+          this.addDecal('circle', x, z, radius, 0x8bceff, 0.35 + step * 0.19, null, () => {
+            this.shockRing(x, z, radius, this.rollDamage(1.55 * dmgMul, mod.fire), 0x8bceff, 0,
+              { recordHits: hits, excludeHits: hits, groundedFx: true, slow, leech, ...trigOpts });
+          });
+        }
+        return;
+      }
       this.vfx?.spawnSummon('arrows_rain', tx, this.world.gh(tx, tz), tz, dir.x, dir.y, { theme: vfxTh || 'wind' });
       for (let w = 0; w < waves; w++) {
         this.addDecal('circle', tx + (Math.random() - 0.5) * 1.4, tz + (Math.random() - 0.5) * 1.4, R, mod.fire ? 0xff9a4a : 0x6cb8ff, 0.45 + w * 0.28, null, () => {
-          this.shockRing(tx, tz, R, this.rollDamage(1.35 * dmgMul, mod.fire), mod.fire ? 0xffa850 : 0x8cd0ff, 0, { slow, leech, ...trigOpts });
+          this.shockRing(tx, tz, R, this.rollDamage((w < 2 ? 1.3 : 0.63) * dmgMul, mod.fire), mod.fire ? 0xffa850 : 0x8cd0ff, 0, { slow, leech, ...trigOpts });
+
           this.fx.burst(tx, 1.5, tz, 14, { c: [0xfff4d0, 0x6cb8ff], s: 0.12, speed: 4, up: -2, life: 0.45 });
         });
       }
@@ -2383,7 +2918,7 @@ export class Game {
           e.vuln = 6;
           if (slow) e.slow = Math.max(e.slow || 0, slow);
         }
-        this.ui.toast('已標記目標（易傷 +30%）', '#e0a0ff');
+        this.ui.toast('已標記目標（易傷 +16%）', '#e0a0ff');
       });
     } else if (id === 'meteor') {
       this.audio.sfx('meteor');
@@ -2521,9 +3056,9 @@ export class Game {
       const tx = p.pos.x + dir.x * 1.8, tz = p.pos.z + dir.y * 1.8, R = 4.6 * areaMul;
       this.vfx?.spawnSummon('healing_tree', tx, this.world.gh(tx, tz), tz, dir.x, dir.y, { theme: vfxTh || 'lotus', dur: 6.5 });
       this.vfx?.spawnSummon('totem', tx + 1.4, this.world.gh(tx + 1.4, tz), tz, dir.x, dir.y, { theme: vfxTh || 'lotus', heal: true, dur: 6.5 });
-      if (p.statuses) { p.statuses.poison = 0; p.statuses.burn = 0; }
-      this.heal(p.stats.maxHp * 0.2, true);
-      this.spawnGroundZone('sakura', tx, tz, R, 6.5, 0.45 * dmgMul, { color: 0x7fe08a, healPlayer: true, slow: 1.5 });
+      if (!isTrigger && p.statuses) { p.statuses.poison = 0; p.statuses.burn = 0; }
+      this.heal(p.stats.maxHp * (isTrigger ? 0.04 : 0.12), true);
+      this.spawnGroundZone('sakura', tx, tz, R, 6.5, 0.45 * dmgMul, { color: 0x7fe08a, healPlayer: !isTrigger, slow: 1.5 });
       p.swing = 1; p.swingT = 0.22;
     } else if (id === 'black_hole') {
       this.audio.sfx('warp');
@@ -2554,33 +3089,104 @@ export class Game {
     } else if (id === 'sword_beams') {
       p.rangedCommitT = 0.24;
       this.audio.sfx('swing');
-      const n = 3 + mod.multi, spread = 0.22, mpScale = multiProjDamageScale(n);
+      const n = 3 + mod.multi, spread = Math.max(0.1, 0.22 + (mod.spread || 0)), mpScale = multiProjDamageScale(n);
+      const speed = 19 * (1 + (mod.speed || 0)), volleyHits = new Set();
       for (let i = 0; i < n; i++) {
         const a = (i - (n - 1) / 2) * spread, d = dir.clone().rotateAround(new V2(), a);
         this.vfx?.spawnSlash(p.pos.x + d.x * 1.6, p.y, p.pos.z + d.y * 1.6, Math.atan2(d.x, d.y), { clean: true, theme: vfxTh || 'arcane', scale: 2.2 });
-        this.fireProj(p.pos, d, { speed: 19, mult: 1.45 * dmgMul * mpScale, fire: mod.fire, pierce: 6, wave: true, color: 0xff7aa8, size: 0.42, life: 0.75, slow, leech, ...trigOpts });
+        this.fireProj(p.pos, d, { speed, mult: 1.45 * dmgMul * mpScale, fire: mod.fire, pierce: 4 + (mod.pierce || 0), hitRadius: 0.8 * (1 + mod.area), wave: true, color: 0xff7aa8, size: 0.42, life: (0.75 + (mod.duration || 0)) * 19 / speed, volleyHits, noFold: true, chain: mod.chain, split: mod.split, orbit: mod.orbit, shock: mod.shock, slow, leech, ...trigOpts });
       }
       p.swing = 1; p.swingT = 0.22;
     } else if (id === 'candle_ward') {
       this.audio.sfx('wisp');
       const R = 3.4 * areaMul;
       this.vfx?.spawnSummon('candle_ward', p.pos.x, p.y, p.pos.z, dir.x, dir.y, { theme: vfxTh || 'bluefire', radius: R, dur: 6.0 });
-      this.heal(p.stats.maxHp * 0.14, true);
-      p.mana = Math.min(p.stats.mana, p.mana + 20);
-      this.spawnGroundZone('magma', p.pos.x, p.pos.z, R, 6.0, 0.55 * dmgMul, { color: 0x42b8ff, fire: true, healPlayer: true });
+      this.heal(p.stats.maxHp * (isTrigger ? 0.02 : 0.08), true);
+      if (!isTrigger) p.mana = Math.min(p.stats.mana, p.mana + 4);
+      this.spawnGroundZone('magma', p.pos.x, p.pos.z, R, 6.0, 0.55 * dmgMul, { color: 0x42b8ff, fire: true, healPlayer: !isTrigger });
       p.swing = 1; p.swingT = 0.22;
     }
-    // 古樹鹿王之魂（戰鬥槽）：施放主動技能召喚 3 道古樹根鬚衝擊波向前穿刺
+    // 古樹鹿王之魂（戰鬥槽）：近戰改為自身周圍古木纏根環，遠程召喚 3 道中距根鬚波（冷卻 3.5s）
     if (!isTrigger && p.souls?.combat?.id === 'stag' && (this._stagSoulCd || 0) <= this.time) {
-      this._stagSoulCd = this.time + 1.8;
-      for (let i = 1; i <= 3; i++) {
-        const rx = p.pos.x + dir.x * (i * 2.2), rz = p.pos.z + dir.y * (i * 2.2);
-        this.addDecal('circle', rx, rz, 1.5, 0x6aa84a, 0.2 + i * 0.14, null, () => {
-          this.shockRing(rx, rz, 1.8 * areaMul, this.rollDamage(1.15 * dmgMul, false), 0x6aa84a, 0.35, { isTrigger: true });
-          this.puffs.burst(rx, 0.2, rz, 6, { c: [0x6e4a33, 0x6aa84a], s: 0.22, speed: 2.5, up: 4.5, life: 0.5 });
+      this._stagSoulCd = this.time + 3.5;
+      if (isMeleeWeapon(this.meta.p.weapon)) {
+        const rx = p.pos.x, rz = p.pos.z;
+        this.addDecal('circle', rx, rz, 3.6, 0x6aa84a, 0.24, null, () => {
+          this.shockRing(rx, rz, 3.8 * areaMul, this.rollDamage(0.85 * dmgMul, false), 0x6aa84a, 0.3, { slow: 2.0, isTrigger: true });
+          this.puffs.burst(rx, 0.2, rz, 10, { c: [0x6e4a33, 0x6aa84a], s: 0.24, speed: 3.2, up: 4.5, life: 0.5 });
         });
+      } else {
+        for (let i = 1; i <= 3; i++) {
+          const rx = p.pos.x + dir.x * (i * 2.0), rz = p.pos.z + dir.y * (i * 2.0);
+          this.addDecal('circle', rx, rz, 1.4, 0x6aa84a, 0.2 + i * 0.14, null, () => {
+            this.shockRing(rx, rz, 1.7 * areaMul, this.rollDamage(0.55 * dmgMul, false), 0x6aa84a, 0.25, { slow: 1.5, isTrigger: true });
+            this.puffs.burst(rx, 0.2, rz, 6, { c: [0x6e4a33, 0x6aa84a], s: 0.22, speed: 2.5, up: 4.5, life: 0.5 });
+          });
+        }
       }
     }
+  }
+  execCatalogGem(def, { dir, mod, slow, areaMul, dmgMul, runeCol, trigOpts, pullVortex, isTrigger }) {
+    const p = this.player;
+    const range = Math.max(0, def.reach + (mod.reach || 0));
+    const radius = Math.max(0.65, (def.radius || 0) * areaMul);
+    const fire = def.element === 'fire' || mod.fire;
+    const duration = Math.max(0, (def.duration || 0) * (1 + (mod.duration || 0)));
+    const stun = (def.stun || 0) + (mod.stun || 0);
+    const hitOpts = { ...trigOpts, slow: Math.max(slow, def.slow || 0), leech: mod.leech, shock: Math.max(mod.shock || 0, def.element === 'shock' ? 1.8 : 0) };
+    const power = def.power * dmgMul;
+    const originX = p.pos.x, originZ = p.pos.z;
+    const distance = Math.min(range, Math.hypot(this.aim.x - originX, this.aim.z - originZ));
+    const x = originX + dir.x * distance, z = originZ + dir.y * distance;
+    const pulse = (cx, cz, hits) => {
+      this.shockRing(cx, cz, radius, this.rollDamage(power, fire), runeCol, stun,
+        { ...hitOpts, groundedFx: true, excludeHits: hits, recordHits: hits });
+      pullVortex(cx, cz, radius);
+    };
+    if (def.family === 'bolt' || def.family === 'fan') {
+      const count = Math.min(7, (def.count || 1) + mod.multi);
+      const speed = def.speed * (1 + (mod.speed || 0));
+      const spread = Math.max(0.1, (def.spread || 0.20) + (mod.spread || 0));
+      const volleyHits = new Set();
+      this.audio.sfx('bolt');
+      for (let i = 0; i < count; i++) {
+        const angle = (i - (count - 1) / 2) * spread;
+        const shot = dir.clone().rotateAround(new V2(), angle);
+        this.fireProj(p.pos, shot, { ...hitOpts, speed, life: range * (1 + (mod.duration || 0)) / speed,
+          mult: power * multiProjDamageScale(count), pierce: (def.pierce || 0) + (mod.pierce || 0),
+          fire, color: runeCol, size: 0.16, hitRadius: 0.25 * areaMul, volleyHits, noFold: true, stun,
+          split: mod.split, chain: mod.chain, orbit: mod.orbit });
+      }
+    } else if (def.family === 'trail' || def.family === 'impact') {
+      const hits = new Set();
+      const count = def.count || 1;
+      for (let i = 1; i <= count; i++) {
+        const cx = def.family === 'trail' ? originX + dir.x * (range * i / count) : x;
+        const cz = def.family === 'trail' ? originZ + dir.y * (range * i / count) : z;
+        const decal = this.addDecal('circle', cx, cz, radius, runeCol, def.delay || 0.22 + i * 0.16, null, () => pulse(cx, cz, hits));
+        decal.mesh.position.y = this.world.gh(cx, cz) + 0.14;
+      }
+      this.audio.sfx('slam');
+    } else if (def.family === 'field') {
+      this.spawnGroundZone('gem_field', x, z, radius, duration, power, { ...hitOpts, fire, color: runeCol });
+      pullVortex(x, z, radius);
+      this.audio.sfx('wisp');
+    } else if (def.family === 'dash') {
+      if (!isTrigger && !p.air && !p.climbing) {
+        const steps = Math.ceil(range / 0.45);
+        for (let step = 0; step < steps; step++) this.moveEntity(p.pos, dir.x * range / steps, dir.y * range / steps, p.r || 0.36);
+      }
+      pulse(p.pos.x, p.pos.z);
+      this.audio.sfx('roll');
+    } else {
+      if (def.heal && Math.hypot(p.pos.x - x, p.pos.z - z) <= radius) {
+        this.heal(p.stats.maxHp * def.heal * (1 + (mod.heal || 0)) * (isTrigger ? 0.45 : 1), true);
+      }
+      pulse(x, z);
+      this.audio.sfx(def.heal ? 'wisp' : 'slam');
+    }
+    p.swing = 1;
+    p.swingT = 0.22;
   }
   tryBolt() {
     const p = this.player; if (p.cds.bolt > 0 || p.cds.action > 0 || p.roll > 0) return;
@@ -2589,13 +3195,13 @@ export class Game {
     const pace = this.combatPace();
     this.audio.sfx('bolt'); this.markCombatPose('cast'); p.mana -= 8;
     p.cds.action = pace.recovery;
-    p.cds.bolt = 0.78 * pace.cooldown / (1 + p.stats.atkSpd / 200);
+    p.cds.bolt = 0.78 * pace.cooldown / (1 + (p.stats.effAtkSpd || 0) / 200);
     const dir = this.aimDir(); p.facing = Math.atan2(dir.x, dir.y);
-    const n = p.stats.proj, spread = 0.2, mpScale = multiProjDamageScale(n);
+    const n = Math.min(6, p.stats.proj), spread = 0.2, mpScale = multiProjDamageScale(n), volleyHits = new Set();
     for (let i = 0; i < n; i++) {
       const a = (i - (n - 1) / 2) * spread;
       const d = dir.clone().rotateAround(new V2(), a);
-      this.fireProj(p.pos, d, { speed: 17, mult: 1.35 * mpScale, fire: true, color: 0xffb347, size: 0.18, chain: this.has('chain') ? 1 : 0, split: p.specials.has('splitBolt') });
+      this.fireProj(p.pos, d, { speed: 17, volleyHits, noFold: true, mult: 1.35 * mpScale * pace.skillPower, fire: true, color: 0xffb347, size: 0.18, chain: this.has('chain') ? 1 : 0, split: p.specials.has('splitBolt') });
     }
     p.swing = 1; p.swingT = 0.15;
   }
@@ -2603,6 +3209,7 @@ export class Game {
     // 自我審查優化：接通投射物上限過載折算（超過 16 枚時轉化為現存投射物過載傷害，避免畫質掉幀）
     const fold = foldExcessProjectiles(this.projs.length, 1);
     if (fold.spawnCount <= 0) {
+      if (o.noFold || o.growthSecondary || this.projs.at(-1)?.growthSecondary || this.projs.at(-1)?.noFold) return;
       const last = this.projs[this.projs.length - 1];
       if (last) last.mult = Math.min(4.5, (last.mult || 1) * fold.overloadMult);
       return;
@@ -2637,29 +3244,32 @@ export class Game {
       const d = this.addDecal('circle', p.pos.x, p.pos.z, 2.2, 0xbfe6ff, 2.0, null, null, 2);
       d.frost = true;
     }
-    // 怪物靈魂（移動槽）模組：史萊姆毒池 / 野豬霸體衝鋒 / 巨像星晶震波
+    // 怪物靈魂（移動槽）模組：史萊姆毒池 / 野豬霸體衝鋒 / 巨像星晶震波（具獨立內置冷卻）
     const mSoul = p.souls?.mobility?.id;
-    if (mSoul === 'slime') {
-      this.spawnGroundZone('poison', p.pos.x, p.pos.z, 2.4, 4.0, 0.45, { color: 0x78d464, poison: 4.5, slow: 2.0 });
+    if (mSoul === 'slime' && (this._slimeSoulCd || 0) <= this.time) {
+      this._slimeSoulCd = this.time + 2.5;
+      this.spawnGroundZone('poison', p.pos.x, p.pos.z, 2.3, 3.5, 0.38, { color: 0x78d464, poison: 3.5, slow: 1.8 });
       this.fx.burst(p.pos.x, p.y + 0.3, p.pos.z, 10, { c: [0x78d464, 0xb5e080], s: 0.12, speed: 3.5, up: 2.5, life: 0.45 });
-    } else if (mSoul === 'boar') {
+    } else if (mSoul === 'boar' && (this._boarSoulCd || 0) <= this.time) {
+      this._boarSoulCd = this.time + 2.8;
       this.audio.sfx('slam');
       for (const e of this.enemies) {
         if (e.dead) continue;
         const dx = e.pos.x - p.pos.x, dz = e.pos.z - p.pos.z;
         const proj = dx * p.rollDir.x + dz * p.rollDir.z;
         const perp = Math.abs(dx * p.rollDir.z - dz * p.rollDir.x);
-        if (proj >= -0.6 && proj <= 4.6 && perp <= e.r + 1.15) {
+        if (proj >= -0.6 && proj <= 4.4 && perp <= e.r + 1.1) {
           // 自我審查修正（MMO 防亂飛）：對精英與 Boss 改為原地暈眩＋破甲，不將王撞出隊友法陣
           const isHeavy = e.elite || e.legendary || e.type === 'stag';
-          if (isHeavy) e.vuln = Math.max(e.vuln || 0, 3.5);
-          this.hitEnemy(e, this.rollDamage(2.2), isHeavy ? 0 : p.rollDir.x * 8, isHeavy ? 0 : p.rollDir.z * 8, { stun: isHeavy ? 1.4 : 1.2, hitstop: 0.04, isTrigger: true });
+          if (isHeavy) e.vuln = Math.max(e.vuln || 0, 3.0);
+          this.hitEnemy(e, this.rollDamage(1.45), isHeavy ? 0 : p.rollDir.x * 7, isHeavy ? 0 : p.rollDir.z * 7, { stun: isHeavy ? 1.0 : 0.8, hitstop: 0.04, isTrigger: true });
         }
       }
       this.fx.burst(p.pos.x, p.y + 0.4, p.pos.z, 12, { c: [0xd87a4a, 0xffe480], s: 0.13, speed: 5, up: 2, life: 0.4 });
-    } else if (mSoul === 'golem') {
+    } else if (mSoul === 'golem' && (this._golemSoulCd || 0) <= this.time) {
+      this._golemSoulCd = this.time + 3.0;
       this.audio.sfx('slam');
-      this.shockRing(p.pos.x, p.pos.z, 3.2, this.rollDamage(1.3), 0x6ae8ff, 1.1, { isTrigger: true });
+      this.shockRing(p.pos.x, p.pos.z, 3.0, this.rollDamage(0.70), 0x6ae8ff, 0.7, { isTrigger: true });
     }
   }
   trySlam() {
@@ -2671,7 +3281,7 @@ export class Game {
     const R = 3.2 * (1 + p.stats.area / 100) * (this.has('quake') ? 1.35 : 1);
     const a = this.aimDir();
     const cx = p.pos.x + a.x * 1.2, cz = p.pos.z + a.y * 1.2;
-    this.shockRing(cx, cz, R, this.rollDamage(2.2), 0xffe3a0, 1.1);
+    this.shockRing(cx, cz, R, this.rollDamage(2.2 * pace.skillPower), 0xffe3a0, 1.1);
     this.puffs.burst(cx, 0.2, cz, 18, { c: [this.biome.rock, this.biome.rockDark, this.biome.dirt], s: 0.25, speed: 5, up: 6, life: 0.8 });
     this.puffs.burst(cx, 0.2, cz, 10, { c: 0xfff4e0, s: 0.5, speed: 3, up: 0.5, g: -0.6, life: 0.6, grow: 1.5, drag: 4 });
     this.shake = 0.5; this.hitstop = 0.05;
@@ -2689,12 +3299,18 @@ export class Game {
     for (let i = 0; i < n; i++) {
       const mesh = new THREE.Mesh(new THREE.OctahedronGeometry(0.12, 0), new THREE.MeshBasicMaterial({ color: 0xfff27a }));
       this.scene.add(mesh);
-      p.wisps.push({ mesh, a: i / n * Math.PI * 2, cd: Math.random() * 0.5 });
+      p.wisps.push({ mesh, a: i / n * Math.PI * 2, cd: Math.random() * 0.5, mult: 0.48 * pace.skillPower });
     }
     p.wispT = 7 + (this.has('swarm') ? 3 : 0);
   }
   tryFlask() {
     const p = this.player; if (p.flask.charges <= 0 || p.hp >= p.stats.maxHp) return;
+    const trial = this.growthTrial;
+    if (trial?.mastery && trial.flasksUsed >= 1) {
+      this.ui.toast('精通挑戰只可使用一次藥瓶。', '#ffb899');
+      return;
+    }
+    if (trial?.mastery) trial.flasksUsed++;
     this.ambushTrial?.event('flask');
     p.flask.charges--; p.healOver = 1.0; this.audio.sfx('flask');
     p.heroRig?.play('buff', { once: true, force: true });
@@ -2871,24 +3487,22 @@ export class Game {
       const gravMul = p.realmRule?.gravityMult || 1;
       p.vy -= 24 * gravMul * dt;
       if (glide) {
-        if (!p.gliding0) this.audio.sfx('glide');
         p.vy = Math.max(p.vy, -1.6 * gravMul); p.stamina -= 10 * dt * this.meta.staminaK; p.gliding = true;
       }
-      p.gliding0 = glide;
-      // 雲翼飛鰩之魂（移動槽）：滯空時每 0.45 秒自動發射追蹤雷光羽翼
-      if (p.souls?.mobility?.id === 'skyray' && (this._skyrayCd || 0) <= this.time) {
+      // 雲翼飛鰩之魂（移動槽）：僅遠程武器滯空時每 1.2 秒自動發射追蹤雷光羽翼；近戰改為落地雷風震波
+      if (p.souls?.mobility?.id === 'skyray' && !isMeleeWeapon(this.meta.p.weapon) && (this._skyrayCd || 0) <= this.time) {
         let best = null, bd = 11;
         for (const e of this.enemies) if (!e.dead) { const d = Math.hypot(e.pos.x - p.pos.x, e.pos.z - p.pos.z); if (d < bd) { bd = d; best = e; } }
         if (best) {
-          this._skyrayCd = this.time + 0.45;
+          this._skyrayCd = this.time + 1.2;
           const fd = new V2(best.pos.x - p.pos.x, best.pos.z - p.pos.z).normalize();
-          this.fireProj(p.pos, fd, { speed: 18, mult: 0.75, color: 0x58d4f0, size: 0.11, homing: best, shock: 3.0, airShot: true, life: 1.0, isTrigger: true });
+          this.fireProj(p.pos, fd, { speed: 18, mult: 0.48, color: 0x58d4f0, size: 0.11, homing: best, shock: 2.0, airShot: true, life: 0.85, isTrigger: true });
         }
       }
       const vyBefore = p.vy;
       p.y += p.vy * dt;
       if (p.y <= g) {
-        p.y = g; p.air = false; p.vy = 0; p.gliding0 = false;
+        p.y = g; p.air = false; p.vy = 0; p.gliding = false;
         if (p.plunge) {
           p.plunge = false; p.landPose = 1.38; p.stepT = 0;
           this.audio.sfx('slam');
@@ -2903,11 +3517,20 @@ export class Game {
           this.groundContact(force, true);
           if (vyBefore < -4) {
             this.audio.sfx('land', force);
-            if (p.souls?.mobility?.id === 'golem') this.shockRing(p.pos.x, p.pos.z, 3.0, this.rollDamage(1.2), 0x6ae8ff, 1.0, { isTrigger: true });
+            if (p.souls?.mobility?.id === 'skyray' && isMeleeWeapon(this.meta.p.weapon) && (this._skyrayLandCd || 0) <= this.time) {
+              this._skyrayLandCd = this.time + 2.4;
+              this.shockRing(p.pos.x, p.pos.z, 3.4, this.rollDamage(0.95, false), 0x58d4f0, 0, { shock: 2.5, isTrigger: true });
+              this.fx.burst(p.pos.x, p.y + 0.3, p.pos.z, 10, { c: [0x58d4f0, 0xd8f8ff], s: 0.11, speed: 4.2, up: 2.2, life: 0.4 });
+            }
+            if (p.souls?.mobility?.id === 'golem' && (this._golemSoulCd || 0) <= this.time) {
+              this._golemSoulCd = this.time + 3.0;
+              this.shockRing(p.pos.x, p.pos.z, 3.0, this.rollDamage(0.75), 0x6ae8ff, 0.7, { isTrigger: true });
+            }
           }
         }
       }
     }
+    this.audio.setGlide(p.gliding);
     p.pos.y = p.y;
     if (p.y < -0.1 && !W.isLand(p.pos.x, p.pos.z)) { p.pos.x = p.lastLow.x; p.pos.z = p.lastLow.z; p.y = W.gh(p.pos.x, p.pos.z); }
   }
@@ -2942,7 +3565,7 @@ export class Game {
     const p = this.player;
     if (p.climbing) { p.climbing = false; p.air = true; p.vy = 6.5; this.audio.sfx('jump'); return; }
     if (p.air || p.roll > 0) return;
-    const skyMul = (p.souls?.mobility?.id === 'skyray' ? 1.3 : 1) * (p.realmRule?.jumpMult || 1) * (p.terrainFx?.jumpBonus || 1);
+    const skyMul = (p.souls?.mobility?.id === 'skyray' ? 1.25 : 1) * (p.realmRule?.jumpMult || 1) * (p.terrainFx?.jumpBonus || 1);
     p.air = true; p.vy = (8.2 + (this.mount?.def?.jumpBonus || 0)) * skyMul; this.audio.sfx('jump');
     this.puffs.burst(p.pos.x, p.y + 0.1, p.pos.z, 4, { c: p.realmRule?.id === 'low_gravity' ? 0x7ef8ff : 0xf4ecd8, s: 0.2, speed: 1.5, up: 0.3, g: -0.3, life: 0.35, grow: 1, drag: 3 });
   }
@@ -3099,6 +3722,7 @@ export class Game {
   }
   tryInteract() {
     const s = this.nearSpot(); if (!s) return false;
+    if (s.kind === 'growthStation') { this.openGrowthStation(s); return true; }
     if (s.kind === 'meadowCave') {
       this.ui.openPanel('meadowCave');
       return true;
@@ -3148,7 +3772,7 @@ export class Game {
       this.meta.p.coins -= 1;
       const roll = Math.random();
       this.audio.sfx('wish');
-      this.fx.burst(0, 1.5, -1, 18, { c: [0xffd85a, 0x7ae8ff, 0xffffff], s: 0.12, speed: 4, up: 4, life: 0.7 });
+      this.fx.burst(0, 1.5, 0, 18, { c: [0xffd85a, 0x7ae8ff, 0xffffff], s: 0.12, speed: 4, up: 4, life: 0.7 });
       if (roll < 0.45) { this.meta.p.shards += 6; this.ui.toast('🪙 許願成功！泉水回饋 ✦ 星砂 +6', '#ffe08a'); }
       else if (roll < 0.8) { this.player.hp = this.player.stats.maxHp; this.player.mana = this.player.stats.mana; this.ui.toast('🪙 許願成功！身心煥然一新（生命與法力全滿）', '#a8f0c0'); }
       else { this.player.statuses.overload = 8; this.ui.hpVial?.impulse(0, 1.8); this.ui.mpVial?.impulse(0, 2.0); this.ui.toast('🪙 泉神祝福！獲得 8 秒魔力過載！', '#c88cff'); }
@@ -3275,9 +3899,9 @@ export class Game {
   buildTown() {
     const P = this.biome, g = new THREE.Group(); this.townGroup = g; this.scene.add(g);
     const add = (o, x, z, ry = 0, obst = 0) => { o.position.set(x, 0, z); o.rotation.y = ry; g.add(o); if (obst) this.world.obstacles.push({ x, z, r: obst, h: 0 }); return o; };
-    add(buildFountain(), 0, -1, 0, 2.0);
+    this.townFountain = add(buildFountain(), 0, 0, 0, 2.0);
     const sc = buildTownScenery({ gh: (x, z) => this.world.gh(x, z), rng: Math.random });
-    g.add(sc.group); this.world.obstacles.push(...sc.obstacles); this.chimneys = sc.chimneys; this.spots = sc.spots; this.smokeT = 0;
+    g.add(sc.group); this.world.obstacles.push(...sc.obstacles); this.chimneys = sc.chimneys; this.townLamps = sc.lamps || []; this.spots = sc.spots; this.smokeT = 0;
     // portal sign
     const sign = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.5, 0.1), toonMat({ color: 0xfff1d0 }));
     const ex = this.exits[0]; sign.position.set(ex.x, 3.4, ex.z); sign.rotation.y = ex.g.rotation.y; g.add(sign);
@@ -3430,6 +4054,33 @@ export class Game {
         && Number.isSafeInteger(line.number) && Number.isSafeInteger(line.count) && Number.isSafeInteger(line.capacity));
       n.shardListing = { ...m, lines };
       this.ui.refreshShardPanel?.();
+    });
+    const inCurrentShard = m => this.zone === m.zone && n.shard?.id === m.shard;
+    n.on('evolution_fx', m => {
+      if (!inCurrentShard(m) || !this.vfx || this.state !== 'play' || !Number.isFinite(m.x) || !Number.isFinite(m.z)) return;
+      const ember = m.kind === 'ember';
+      const pulses = ember ? [[0.18, 3], [0.67, 5], [1.1, 6.6]] : [[0.32, 6.3], [0.72, 8], [1.1, 9.4]];
+      const reduce = !!this.settings.coopVfx;
+      const pending = this.growthEffects.filter(effect => effect.remoteEvolutionFx).length;
+      if (pending >= (reduce ? 2 : 6)) return;
+      for (const [offset, radius] of (reduce ? pulses.slice(-1) : pulses)) {
+        this.growthEffects.push({ remaining: offset, remoteEvolutionFx: true, release: () => {
+          if (!inCurrentShard(m)) return;
+          this.vfx.spawnDecal('shock_ring', m.x, this.world.gh(m.x, m.z) + 0.1, m.z, {
+            theme: ember ? 'fire' : 'earth', scaleStart: 0.8, scaleEnd: radius, dur: 0.32,
+          });
+        } });
+      }
+    });
+    n.on('class_ward', m => {
+      if (!inCurrentShard(m) || this.dueling) return;
+      this.player.partyWard = 8;
+      this.player.partyWardUntil = this.time + 6;
+      this.ui.toast('獲得隊友護盾 · 8 點', '#ffd185');
+    });
+    n.on('class_ward_sent', m => {
+      if (!inCurrentShard(m) || this.player.talentWardUntil <= this.time) return;
+      this.player.talentWard = Math.max(0, this.player.talentWard - 8);
     });
     n.on('tide_sync', m => {
       if (n.zoneShards && (m.shard !== n.shard?.id || m.zone !== this.zone)) return;
@@ -3767,9 +4418,9 @@ export class Game {
         if (canSprint) { p.sprinting = true; if (!mountDef) p.stamina = Math.max(0, p.stamina - 16 * dt * this.meta.staminaK); }
         const mountSpd = mountDef ? mountDef.speedMult : 1;
         const buffSpd = ((this.shrineBuffs?.fury || 0) > 0 ? 1.2 : 1) * ((this.shrineBuffs?.sheep || 0) > 0 ? 1.1 : 1);
-        const glideSpd = p.gliding ? (p.souls?.mobility?.id === 'skyray' ? 1.95 : 1.35) : 1;
+        const glideSpd = p.gliding ? (p.souls?.mobility?.id === 'skyray' ? 1.82 : 1.35) : 1;
         const terrainSpd = (p.terrainFx ? (p.terrainFx.speedMult || 1) : 1) * (p.realmRule?.speedMult || 1) * offsetSpeedMul(this.flameRt?.fx?.speedMul ?? 1, p.wickFx?.speedOffset);
-        const devSpd = (this.dev?.on && this.dev?.fastMove) ? 2.2 : 1;
+        const devSpd = this.dev?.on ? (this.dev.speedMul || (this.dev.fastMove ? 2.2 : 1)) : 1;
         const f = chillMul * mountSpd * buffSpd * terrainSpd * devSpd * (attacking ? 0.55 : 1) * (p.climbing ? 0.22 : 1) * glideSpd * (canSprint ? 1.25 : 1);
         if (mountDef?.ramKnockback && mv.lengthSq() > 0.2) {
           for (const e of this.enemies) if (!e.dead && e.type !== 'stag' && e.pos.distanceTo(p.pos) < e.r + 1.0) {
@@ -3901,17 +4552,20 @@ export class Game {
     }
     // 超慢漸進晝夜循環（完整循環 20 分鐘，白晝長達約 70%）與校正光影氛圍
     if (this.state === 'play' && !this.interior) {
-      this.dayTime = (this.dayTime + dt / 1200) % 1;
+      if (!this.devTune?.freezeTime) this.dayTime = (this.dayTime + dt / 1200) % 1;
       const di = dayInfo(this.dayTime);
       this.isNight = di.isNight;
       if (this.isNight && this.field) { this.meta.p.deeds = this.meta.p.deeds || {}; this.meta.p.deeds.nightExplore = 1; }
       if (this.biome) {
-        this.sun.intensity = this.biome.sunI * 1.45 * di.sunMult;
-        this.hemi.intensity = this.biome.ambient * 1.15 * di.hemiMult;
+        this.sun.intensity = this.biome.sunI * 1.45 * di.sunMult * (this.devTune?.sunMul ?? 1);
+        this.hemi.intensity = this.biome.ambient * 1.15 * di.hemiMult * (this.devTune?.hemiMul ?? 1);
         this.pipe.postMat.uniforms.uGrade.value.set(this.biome.grade[0] * di.tint[0], this.biome.grade[1] * di.tint[1], this.biome.grade[2] * di.tint[2]);
       }
       this.lampLight.distance = this.isNight ? 7.5 : 3.8;
       this._lampBoost = di.lampBoost;
+      const nightFactor = di.isNight ? 1 : clamp(((di.lampBoost || 0) - 0.25) / 0.75, 0, 1);
+      this.townFountain?.userData?.update?.(this.time, nightFactor);
+      if (this.townLamps?.length) { for (const lp of this.townLamps) lp.userData?.update?.(this.time, nightFactor); }
       if (this.isNight && Math.random() < dt * 7) {
         this.fx.emit(p.pos.x + (Math.random() - 0.5) * 16, p.y + 0.6 + Math.random() * 2.2, p.pos.z + (Math.random() - 0.5) * 16, { c: [0xd8ff78, 0xffe880], s: 0.08, g: -0.2, up: 0.4, life: 1.8 });
       }
@@ -3934,7 +4588,8 @@ export class Game {
       this.ui.spotHint(this);
       if (this.touchInteract) {
         const eh = document.getElementById('exitHint'), sh = document.getElementById('spotHint');
-        const nearDrop = this.drops?.some(d => !d.taken && d.g?.position && Math.hypot(d.g.position.x - this.player.pos.x, d.g.position.z - this.player.pos.z) < 3.6);
+        const nearDrop = this.drops?.some(d => !d.taken && d.g?.position && Math.hypot(d.g.position.x - p.pos.x, d.g.position.z - p.pos.z) < 3.6);
+
         const ready = !!this.raid || !!this.gatherActive || !!nearDrop || (eh && eh.style.display !== 'none') || (sh && sh.style.display !== 'none');
         this.touchInteract.classList.toggle('touch-interact-ready', ready);
       }
@@ -4151,6 +4806,9 @@ export class Game {
       const tier = this.caveRun.tier;
       const result = advanceMeadowCave(this.meta.p, this.caveRun, this.waveIdx - 1);
       if (result?.complete) {
+        if (tier === 'normal' && this.growthPrototype === 'progression' && this.attackGrowthRank() > 0) {
+          creditGrowthField(this.meta.p, 1);
+        }
         recordOpeningEvent(this, 'cave_clear', tier);
         grantExperience(this, result.xp);
         this.bankRun(1);
@@ -4257,6 +4915,14 @@ export class Game {
         if (e._lodTick !== 0) continue;
         dt = Math.min(0.16, dt * 4);
       }
+      const practice = e.growthTrial;
+      if (practice?.practice && practice.window) {
+        const open = (this.time - practice.started) % 4 < 1;
+        if (e.practiceOpen !== open) {
+          e.practiceOpen = open;
+          this.ui.dmgNum(e.pos.x, e.pos.y + 1.6, e.pos.z, open ? '收招 · 可命中' : '格擋', open ? 'dodge' : 'comic');
+        }
+      }
       e.t += dt; e.flash = Math.max(0, e.flash - dt); e.stun = Math.max(0, e.stun - dt); e.hitCd = Math.max(0, e.hitCd - dt);
       e.slow = Math.max(0, e.slow - dt); e.vuln = Math.max(0, (e.vuln || 0) - dt);
       e.blinded = Math.max(0, (e.blinded || 0) - dt); e._slipCd = Math.max(0, (e._slipCd || 0) - dt);
@@ -4269,7 +4935,7 @@ export class Game {
         e.dotT = (e.dotT || 0) + dt;
         if (e.dotT >= 0.85) {
           e.dotT = 0;
-          const dotDmg = Math.max(3, Math.round(e.maxHp * (est.poison > 0 ? 0.045 : 0.055)));
+          const dotDmg = Math.max(2, Math.round(Math.min(e.maxHp * (est.poison > 0 ? 0.024 : 0.031), e.dmg * 0.72)));
           this.hitEnemy(e, { dmg: dotDmg, crit: false, fire: est.burn > 0 }, 0, 0, { isDoT: true });
           if (e.dead) continue;
         }
@@ -4279,7 +4945,8 @@ export class Game {
       const dirP = _dirP.set(rdx * invD, rdz * invD);
       let mvx = 0, mvz = 0;
       const spd = est.freeze > 0 ? 0 : e.spd * (e.slow > 0 ? 0.45 : 1);
-      const replicatedChargeEnemy = (e.type === 'boar' || e.type === 'stag') && this.dungeon.followsEnemyAttack(e);
+      const replicatedChargeEnemy = (e.type === 'boar' || e.type === 'stag') && this.dungeon.followsEnemyAttack?.(e);
+
       // The leader applies knockback to enemies that share charge positions.
       if (e.knock.lengthSq() > 0.01) {
         if (!replicatedChargeEnemy) this.moveEntity(e.pos, e.knock.x * dt, e.knock.z * dt, e.r);
@@ -4347,31 +5014,34 @@ export class Game {
           e.m.body.position.y = e.state === 'stomp' ? Math.min(1, e.t * 2) * 0.8 : 0;
         }
       } else if (e.type === 'slime') {
-        if (!e.meadowPounce || e.state === 'move') {
+        if ((!e.meadowPounce && !e.isTideBoss) || e.state === 'move') {
           follow(0.6 + 0.6 * Math.max(0, Math.sin(e.t * 6 + e.ph)));
-          if (e.meadowPounce) {
-            e.cd -= dt;
+          if (e.meadowPounce || e.isTideBoss) {
+            e.cd -= dt * (e.attackTempo || 1);
             const nearbyPounce = e.cd <= 0 && dist < 4.3 && this.enemies.some(other =>
               other !== e && other.meadowPounce && !other.dead && other.state === 'meadow-strike' && other.pos.distanceToSquared(e.pos) < 36);
-            if (e.cd <= 0 && dist < 4.3 && !nearbyPounce && !this.dungeon.followsEnemyAttack(e)) {
+            if (e.cd <= 0 && dist < 4.3 && !nearbyPounce && !this.dungeon.followsEnemyAttack?.(e)) {
+
               const reach = Math.min(2.8, dist);
-              this.queueMeadowStrike(e, e.pos.x + dirP.x * reach, e.pos.z + dirP.y * reach, 1.45, 0.85, 1);
+              this.queueMeadowStrike(e, e.pos.x + dirP.x * reach, e.pos.z + dirP.y * reach,
+                e.isTideBoss ? 2.2 : 1.45, e.isTideBoss ? bossWindup(0.85) : 0.85 / Math.sqrt(e.attackTempo || 1), 1);
               mvx = mvz = 0;
             }
           }
         } else if (e.state === 'rest' && e.t >= (e.chargeRecoveryS ?? 0.62)) {
           e.state = 'move'; e.cd = 1.45 + e.ph * 0.08;
         }
-        e.m.body.position.y = e.state === 'meadow-strike' ? Math.sin(Math.min(1, e.t / 0.85) * Math.PI) * 0.64 : (e.state === 'rest' ? 0 : Math.abs(Math.sin(e.t * 6 + e.ph)) * 0.25);
+        e.m.body.position.y = e.state === 'meadow-strike' ? Math.sin(Math.min(1, e.t / (e.meadowWindup || 0.85)) * Math.PI) * 0.64 : (e.state === 'rest' ? 0 : Math.abs(Math.sin(e.t * 6 + e.ph)) * 0.25);
         const sq = 1 + Math.sin(e.t * 12 + e.ph) * 0.08;
         e.m.body.scale.set(sq, 2 - sq, sq);
       } else if (e.type === 'thorn') {
-        e.cd -= dt;
+        e.cd -= dt * (e.attackTempo || 1);
         if (e.state === 'move') {
           if (dist > 8) follow(); else if (dist < 4.5) { mvx = -dirP.x * spd; mvz = -dirP.y * spd; }
           else { mvx = -dirP.y * spd * 0.4 * Math.sign(Math.sin(e.ph)); mvz = dirP.x * spd * 0.4 * Math.sign(Math.sin(e.ph)); }
           if (e.cd <= 0 && dist < 12) {
-            if (e.expeditionName && !e.rootCastLast && !this.dungeon.followsEnemyAttack(e)) {
+            if (e.expeditionName && !e.rootCastLast && !this.dungeon.followsEnemyAttack?.(e)) {
+
               e.rootCastLast = true;
               this.queueMeadowStrike(e, p.pos.x, p.pos.z, 2.65, 1.1, 1.15);
               mvx = mvz = 0;
@@ -4380,7 +5050,7 @@ export class Game {
         } else if (e.state === 'aim') {
           const s = 1 + Math.sin(e.t * 40) * 0.08; e.m.body.scale.set(s, s, s);
           e.flash = Math.max(e.flash, 0.05);
-          if (e.t > (e.expeditionName ? 0.85 : 0.55)) {
+          if (e.t > ((e.expeditionName ? 0.85 : 0.55) / Math.sqrt(e.attackTempo || 1))) {
             e.rootCastLast = false;
             this.enemyCue('enemyCast', e.pos);
             const n = e.elite || e.expeditionName ? 3 : 1;
@@ -4394,7 +5064,7 @@ export class Game {
           e.state = 'move'; e.cd = 0.9;
         }
       } else if (e.type === 'boar') {
-        e.cd -= dt;
+        e.cd -= dt * (e.attackTempo || 1);
         if (e.state === 'move') {
           follow(0.8);
           const stomp = e.expeditionName && dist < 4.8 && (!e.meadowStompUsed
@@ -4402,29 +5072,32 @@ export class Game {
           if (e.cd <= 0 && stomp) {
             e.meadowStompUsed = true; e.lastMeadowMove = 'stomp';
             mvx = mvz = 0;
-            this.queueMeadowStrike(e, e.pos.x, e.pos.z, e.expeditionTier === 2 ? 3.8 : 3.2, 1.05, 1.1);
+            this.queueMeadowStrike(e, e.pos.x, e.pos.z, e.expeditionTier === 2 ? 3.8 : 3.2, bossWindup(1.05), 1.1);
           } else if (dist < 7.5 && e.cd <= 0) {
             if (e.expeditionName) e.lastMeadowMove = 'charge';
             e.state = 'wind'; e.t = 0; e.cdir = dirP.clone();
             this.enemyCue('enemyWind', e.pos);
             this.ambushTrial?.beginCharge(e, p);
             const direction = Math.atan2(e.cdir.x, e.cdir.y);
-            const duration = e.chargeWindS ?? 0.75;
-            const width = this.dungeon.sharesEnemyAttack(e) ? 2 * (e.r + 0.5) : 1.2 * e.m.root.scale.x;
+            const duration = e.chargeWindS ?? (0.75 / Math.sqrt(e.attackTempo || 1));
+            const width = this.dungeon.sharesEnemyAttack?.(e) ? 2 * (e.r + 0.5) : 1.2 * e.m.root.scale.x;
             e.dec = this.addDecal('rect', e.pos.x, e.pos.z, { w: width, l: 6.4 }, 0xff5040, duration, direction);
-            this.dungeon.sendAttack(e, 'warn', [1, e.pos.x, e.pos.z, width, direction, duration], e.dec);
+            this.dungeon.sendAttack?.(e, 'warn', [1, e.pos.x, e.pos.z, width, direction, duration], e.dec);
+
             if (e.openingPractice) {
               if (!e.practiceChargeStarted) recordOpeningEvent(this, 'practice_warning');
               e.practiceChargeStarted = true;
               e.practiceCharge = { x: e.pos.x, z: e.pos.z, hit: false };
             }
-            if (e.expeditionName || e.openingPractice || this.dungeon.sharesEnemyAttack(e)) e.dec.mesh.position.y = this.world.gh(e.pos.x, e.pos.z) + 0.16;
+            if (e.expeditionName || e.openingPractice || this.dungeon.sharesEnemyAttack?.(e)) e.dec.mesh.position.y = this.world.gh(e.pos.x, e.pos.z) + 0.16;
+
           }
         } else if (e.state === 'wind') {
           e.m.body.position.x = Math.sin(e.t * 60) * 0.05;
-          if (e.t > (e.chargeWindS ?? 0.75)) {
+          if (e.t > (e.chargeWindS ?? (0.75 / Math.sqrt(e.attackTempo || 1)))) {
             e.state = 'charge'; e.t = 0;
-            this.dungeon.sendAttack(e, 'release');
+            this.dungeon.sendAttack?.(e, 'release');
+
             this.enemyCue('enemyRelease', e.pos);
           }
         } else if (e.state === 'charge') {
@@ -4468,7 +5141,7 @@ export class Game {
         if (e.state === 'move' || e.state === 'wind') e.facing = angleLerp(e.facing, Math.atan2(dirP.x, dirP.y), 1 - Math.exp(-dt * 8));
         else if (e.state === 'charge') e.facing = Math.atan2(e.cdir.x, e.cdir.y);
       } else if (e.type === 'moth') {
-        e.cd -= dt;
+        e.cd -= dt * (e.attackTempo || 1);
         if (e.state === 'rest') {
           if (e.t >= (e.chargeRecoveryS ?? 0.75)) { e.state = 'move'; }
         } else {
@@ -4494,7 +5167,7 @@ export class Game {
         e.m.wings[0].rotation.z = fl; e.m.wings[1].rotation.z = -fl;
       } else if (e.type === 'skyray') {
         e.groundedT = Math.max(0, (e.groundedT || 0) - dt);
-        e.cd -= dt;
+        e.cd -= dt * (e.attackTempo || 1);
         if (e.state === 'rest') {
           const restDur = e.chargeRecoveryS || 0.70;
           if (e.t > restDur) { e.state = 'move'; e.t = 0; e.chargeRecoveryS = 0; }
@@ -4518,7 +5191,7 @@ export class Game {
         const fl = Math.sin(e.t * (slowWing ? 4.5 : 11)) * (slowWing ? 0.16 : 0.45);
         if (e.m.wings) { e.m.wings[0].rotation.z = fl; e.m.wings[1].rotation.z = -fl; }
       } else if (e.type === 'golem') {
-        e.cd -= dt;
+        e.cd -= dt * (e.attackTempo || 1);
         if (e.state === 'move') {
           follow(0.75);
           e.m.body.position.y = Math.abs(Math.sin(e.t * 4.5 + e.ph)) * 0.1;
@@ -4566,7 +5239,7 @@ export class Game {
         } else if (!e.flying || e.groundedT > 0 || Math.abs(p.y - e.pos.y) < 1.1) {
           this.hurtPlayer(e.dmg * (e.type === 'stag' ? 0.8 : 1), e.pos,
             e.statusAffinity || (e.type === 'slime' ? 'poison' : null), e.type, 'contact');
-          e.hitCd = 0.8;
+          e.hitCd = 0.8 / (e.attackTempo || 1);
           if (hasAffix(e, 'vampiric') && e.hp < e.maxHp) {
             const healAmt = Math.max(4, Math.round(e.maxHp * 0.08));
             e.hp = Math.min(e.maxHp, e.hp + healAmt);
@@ -4583,7 +5256,7 @@ export class Game {
       e.m.root.rotation.y = e.facing;
       const inThornAim = e.type === 'thorn' && e.state === 'aim';
       if (inThornAim) {
-        const aimDur = e.expeditionName ? 0.85 : 0.55;
+        const aimDur = (e.expeditionName ? 0.85 : 0.55) / Math.sqrt(e.attackTempo || 1);
         const aimRem = Math.max(0, 1 - e.t / aimDur);
         if (!e.m.aimRing) {
           const ag = new THREE.RingGeometry(0.84, 1.0, 24); ag.rotateX(-Math.PI / 2);
@@ -4667,7 +5340,8 @@ export class Game {
         else if (e.type !== 'slime' && e.state !== 'aim') e.m.body.scale.set(1, 1, 1);
       }
       if (e.type === 'boar' && e.state === 'wind') {
-        const wind = Math.min(1, e.t / (e.incomingAttack?.decal.dur ?? e.chargeWindS ?? 0.75));
+        const wind = Math.min(1, e.t / (e.incomingAttack?.decal.dur ?? e.chargeWindS ?? (0.75 / Math.sqrt(e.attackTempo || 1))));
+
         e.m.body.rotation.x = -0.32 * wind;
         e.m.body.scale.set(1 + wind * 0.09, 1 - wind * 0.17, 1 + wind * 0.1);
       } else if (e.type === 'boar' && e.state === 'charge') {
@@ -4781,21 +5455,26 @@ export class Game {
     this.enemyCue('enemyCast', origin);
     for (let i = 0; i < shots; i++) {
       const angle = i / shots * Math.PI * 2 + step * 0.2;
-      this.fireEnemyProj(origin, new V2(Math.cos(angle), Math.sin(angle)), 6.5, enemy.dmg * 0.8, 0xffa040, 0.25);
+      this.fireEnemyProj(origin, new V2(Math.cos(angle), Math.sin(angle)), 8.0, enemy.dmg * 0.8, 0xffa040, 0.25);
+
     }
     this.shake = Math.max(this.shake, 0.2);
   }
 
   updateBoss(e, dt, dist, dirP, follow, setMv) {
     const p = this.player;
-    e.cd -= dt;
+    e.cd -= dt * (e.attackTempo || 1);
     if (e.phase === 1 && e.hp < e.maxHp * 0.5) { e.phase = 2; this.ui.toast('鹿王憤怒了！', '#ff9a4a'); this.shake = 0.8; e.spd *= 1.25; }
-    const fast = (e.phase === 2 ? 0.75 : 1) * (e.brokenWeakens?.has('charge') ? 1.3 : 1);
+    const chargeBroken = e.brokenWeakens?.has('charge');
+    const chargeWindup = bossWindup(chargeBroken ? 1.15 : 0.9, e.phase);
+    const fast = e.phase === 2 ? 0.80 : 1;
+    const recovery = e.phase === 2 ? 0.66 : 0.76;
     if (e.state === 'move') {
       follow(0.8);
       e.m.body.position.y = Math.abs(Math.sin(e.t * 5)) * 0.1;
       if (e.cd <= 0) {
-        const shared = this.dungeon.sharesEnemyAttack(e);
+        const shared = this.dungeon.sharesEnemyAttack?.(e);
+
         const moves = shared ? ['charge', 'stomp', 'donut'] : ['charge', 'burst', 'roots', dist < 4 ? 'stomp' : 'donut'];
         if (shared && this.dungeon.run.rootSync) moves.push('roots');
         if (shared && this.dungeon.run.burstSync) moves.push('burst');
@@ -4808,82 +5487,92 @@ export class Game {
         this.enemyCue('enemyWind', e.pos);
         e.cdir = dirP.clone();
         const angle = Math.atan2(e.cdir.x, e.cdir.y);
-        const duration = 0.9 * fast;
+        const duration = chargeWindup;
+
         const width = 3.6;
         const warning = this.addDecal('rect', e.pos.x, e.pos.z, { w: width, l: 14 }, 0xff5040, duration, angle);
         warning.mesh.position.y = this.world.gh(e.pos.x, e.pos.z) + 0.16;
         e.step = 1;
         e.facing = angle;
-        this.dungeon.sendAttack(e, 'warn', [1, e.pos.x, e.pos.z, width, angle, duration], warning);
+        this.dungeon.sendAttack?.(e, 'warn', [1, e.pos.x, e.pos.z, width, angle, duration], warning);
       }
-      if (e.step === 1 && e.t > 0.9 * fast) {
+      if (e.step === 1 && e.t > chargeWindup) {
         this.enemyCue('enemyRelease', e.pos);
         e.step = 2;
         e.t = 0;
-        this.dungeon.sendAttack(e, 'release');
+        this.dungeon.sendAttack?.(e, 'release');
+
       }
       if (e.step === 2) {
         const b = e.pos.clone();
-        const chSpd = e.brokenWeakens?.has('charge') ? 11 : 16;
+        const chSpd = chargeBroken ? 11 : 20;
         this.moveEntity(e.pos, e.cdir.x * chSpd * dt, e.cdir.y * chSpd * dt, 1);
         if (Math.random() < 0.8) this.puffs.emit(e.pos.x + (Math.random() - 0.5), 0.1, e.pos.z, { c: 0xf4ecd8, s: 0.4, g: -0.3, life: 0.5, grow: 1 });
         if (dist < 1.8) this.hurtPlayer(e.dmg * 1.3, e.pos);
-        if (e.t > 0.85 || b.distanceTo(e.pos) < 0.01) {
-          this.dungeon.sendAttack(e, 'end');
+        if (e.t > (chargeBroken ? 0.85 : 0.68) || b.distanceTo(e.pos) < 0.01) {
+          this.dungeon.sendAttack?.(e, 'end');
+
           this.shake = 0.4;
           e.charges = (e.charges || 0) + 1;
           e.t = 0;
           if (e.charges < (e.phase === 2 ? 3 : 2)) e.step = 0;
           else {
-            e.charges = 0; e.state = 'rest'; e.chargeRecoveryS = 1.15;
+            e.charges = 0; e.state = 'rest'; e.chargeRecoveryS = 1.15 * recovery;
           }
         }
       }
-    } else if (e.state === 'burst' && this.dungeon.sharesEnemyAttack(e)) {
+    } else if (e.state === 'burst' && this.dungeon.sharesEnemyAttack?.(e)) {
+
       if (e.statuses?.freeze > 0) return;
       if (e.step === 0) {
         const { x, z } = e.pos;
         const count = e.phase === 2 ? 3 : 2;
         const shots = e.brokenWeakens?.has('burst') ? 7 : 14;
-        const windup = e.phase === 2 ? 0.68 : 0.82;
+        const windup = bossWindup(0.82, e.phase);
         e.step = 1;
-        this.dungeon.sendAttack(e, 'warn', [5, x, z, count, shots, windup], this.warnStagBurst(x, z, count, shots, windup));
+        this.dungeon.sendAttack?.(e, 'warn', [5, x, z, count, shots, windup], this.warnStagBurst(x, z, count, shots, windup));
+
       }
       const attack = e.sharedAttack;
       if (attack && e.t >= attack.windup + (e.step - 1) * attack.interval) {
         this.resolveStagBurst(e, attack, e.step);
-        this.dungeon.sendAttack(e, 'pulse', e.step);
+        this.dungeon.sendAttack?.(e, 'pulse', e.step);
         if (e.step++ === attack.pulseCount) {
           e.state = 'rest';
           e.t = 0;
-          e.chargeRecoveryS = 1.1;
+          e.chargeRecoveryS = 1.1 * recovery;
+
         }
       }
     } else if (e.state === 'burst') {
       e.flash = Math.max(e.flash, Math.sin(e.t * 30) > 0 ? 0.03 : 0);
-      if (e.t > 0.7 * fast && e.step < (e.phase === 2 ? 3 : 2)) {
+      if (e.t > bossWindup(0.74, e.phase) && e.step < (e.phase === 2 ? 3 : 2)) {
         e.t = 0.2; e.step++;
         this.fireStagVolley(e, e.pos, e.brokenWeakens?.has('burst') ? 7 : 14, e.step);
       }
-      if (e.step >= (e.phase === 2 ? 3 : 2) && e.t > 0.8) { e.state = 'move'; e.cd = 1.4 * fast; }
-    } else if (e.state === 'roots' && this.dungeon.sharesEnemyAttack(e)) {
+      if (e.step >= (e.phase === 2 ? 3 : 2) && e.t > 0.66) { e.state = 'move'; e.cd = 1.15 * fast; }
+    } else if (e.state === 'roots' && this.dungeon.sharesEnemyAttack?.(e)) {
+
       if (e.statuses?.freeze > 0) return;
       if (e.step === 0) {
         const angle = Math.atan2(dirP.x, dirP.y);
         const lanes = e.phase === 2 ? 3 : 2;
-        const windup = e.phase === 2 ? 0.6 : 0.72;
+        const windup = bossWindup(0.72, e.phase);
         const { x, z } = e.pos;
         e.facing = angle;
         e.step = 1;
-        this.dungeon.sendAttack(e, 'warn', [4, x, z, lanes, angle, windup], this.warnStagRoots(x, z, lanes, angle, windup));
+        this.dungeon.sendAttack?.(e, 'warn', [4, x, z, lanes, angle, windup], this.warnStagRoots(x, z, lanes, angle, windup));
+
         e.rootWindup = windup;
       }
       const rows = e.sharedAttack?.roots;
       if (rows && e.t >= e.rootWindup + (e.step - 1) * STAG_ROOT_INTERVAL) {
         this.resolveStagRootRow(e, rows[e.step - 1], e.step);
-        this.dungeon.sendAttack(e, 'pulse', e.step++);
+        this.dungeon.sendAttack?.(e, 'pulse', e.step);
+        e.step++;
       }
-      if (e.t > 1.65 && !e.sharedAttack) { e.state = 'rest'; e.t = 0; e.chargeRecoveryS = 1.1; }
+      if (e.t > 1.65 && !e.sharedAttack) { e.state = 'rest'; e.t = 0; e.chargeRecoveryS = 1.1 * recovery; }
+
     } else if (e.state === 'roots') {
       if (e.step === 0) {
         this.enemyCue('enemyCast', e.pos);
@@ -4892,17 +5581,18 @@ export class Game {
           const a = Math.atan2(dirP.x, dirP.y) + (k - 0.5) * 0.5 * (e.phase === 2 ? 1.4 : 1);
           for (let i = 1; i <= 7; i++) {
             const cx = e.pos.x + Math.sin(a) * i * 1.6, cz = e.pos.z + Math.cos(a) * i * 1.6;
-            this.addDecal('circle', cx, cz, 0.9, 0xff7040, 0.6 + i * 0.12, null, () => {
+            this.addDecal('circle', cx, cz, 0.9, 0xff7040, bossWindup(0.74, e.phase) + i * 0.10, null, () => {
               this.puffs.burst(cx, 0.2, cz, 6, { c: [0x6e4a33, 0x6aa84a], s: 0.25, speed: 2, up: 6, life: 0.6 });
               if (Math.hypot(p.pos.x - cx, p.pos.z - cz) < 1) this.hurtPlayer(e.dmg, new V3(cx, 0, cz));
             });
           }
         }
       }
-      if (e.t > 1.6) { e.state = 'move'; e.cd = 1.2 * fast; }
+      if (e.t > 1.30) { e.state = 'move'; e.cd = 1.12 * fast; }
     } else if (e.state === 'stomp' || e.state === 'donut') {
       const ring = e.state === 'donut';
-      const duration = (ring ? 0.95 : 0.8) * fast;
+      const duration = bossWindup(ring ? 0.95 : 0.8, e.phase);
+
       if (e.step === 0) {
         this.enemyCue('enemyWind', e.pos);
         e.step = 1;
@@ -4915,16 +5605,18 @@ export class Game {
           : this.addDecal('circle', x, z, size, 0xff5040, duration, null);
         warning.mesh.position.y = this.world.gh(x, z) + 0.16;
         e.groundAttack = { shape, x, z, size, extra };
-        this.dungeon.sendAttack(e, 'warn', [shape, x, z, size, extra, duration], warning);
+        this.dungeon.sendAttack?.(e, 'warn', [shape, x, z, size, extra, duration], warning);
+
       }
       if (!ring) e.m.body.position.y = Math.min(1, e.t * 2) * 0.8;
       if (e.t > duration && e.step === 1) {
         e.step = 2;
         e.m.body.position.y = 0;
-        this.dungeon.sendAttack(e, 'release');
+        this.dungeon.sendAttack?.(e, 'release');
         this.resolveBossGroundImpact(e, e.groundAttack);
       }
-      if (e.t > (ring ? 1.45 : 1.4)) { e.state = 'rest'; e.t = 0; e.chargeRecoveryS = ring ? 1.1 : 1.15; }
+      if (e.t > duration + 0.26) { e.state = 'rest'; e.t = 0; e.chargeRecoveryS = (ring ? 1.1 : 1.15) * recovery; }
+
     } else if (e.state === 'rest') {
       if (e.t >= (e.chargeRecoveryS ?? 1.15)) { e.state = 'move'; e.cd = 1.2 * fast; }
     } else if (e.state === 'summon') {
@@ -4941,6 +5633,14 @@ export class Game {
   }
 
   updateProjs(dt) {
+    if (this.state === 'play' && this.growthEffects.length) {
+      this.growthEffects = this.growthEffects.filter(effect => {
+        effect.remaining -= dt;
+        if (effect.remaining > 1e-9) return true;
+        effect.release();
+        return false;
+      });
+    }
     const p = this.player;
     const sporePools = this.field === 3 ? this.groundZones.filter(zone => zone.sporeSource && zone.life > 0) : [];
     const cover = this.ambushTrial?.cover;
@@ -4973,10 +5673,16 @@ export class Game {
       const blocked = hitsAmbushCover(cover, fromX, y, fromZ, x, z);
       if (blocked) pr.life = 0;
       for (const e of blocked ? [] : this.enemies) {
-        if (e.dead || e.openingHidden || pr.hit.has(e)) continue;
+        if (e.dead || e.openingHidden || pr.hit.has(e) || e === pr.hit0) continue;
         const d = Math.hypot(e.pos.x - pr.mesh.position.x, e.pos.z - pr.mesh.position.z);
         const vTol = e.flying ? 3.8 : 2.4;
-        if (d < e.r + (pr.wave ? 0.8 : 0.25) && Math.abs(pr.mesh.position.y - (e.pos.y + 0.6)) < vTol) {
+        if (d < e.r + (pr.hitRadius ?? (pr.wave ? 0.8 : 0.25)) && Math.abs(pr.mesh.position.y - (e.pos.y + 0.6)) < vTol) {
+          if (pr.volleyHits?.has(e)) {
+            if (pr.wave) continue;
+            pr.life = 0;
+            break;
+          }
+          pr.volleyHits?.add(e);
           pr.hit.add(e);
           const n = new V2(pr.vx, pr.vz).normalize();
           const shooterDist = Math.hypot(p.pos.x - e.pos.x, p.pos.z - e.pos.z);
@@ -4987,17 +5693,28 @@ export class Game {
             this.fx.burst(pr.mesh.position.x, pr.mesh.position.y, pr.mesh.position.z, 5, { c: [0x6ae8ff, 0xffffff], s: 0.1, speed: 3, up: 1.5, life: 0.28 });
             if (!this._proxHintT || this.time - this._proxHintT > 5) { this._proxHintT = this.time; this.ui.toast('🛡️ 外環風障偏折遠程投射！請貼近 4.5m 內破陣', '#6ae8ff'); }
           }
-          this.hitEnemy(e, this.rollDamage(pr.mult * shieldFactor, pr.fire, { allowOpeningCrit }), n.x * 3, n.y * 3, { hitPos: pr.mesh.position, hitstop: 0.02, slow: pr.slow, leech: pr.leech, poison: pr.poison, shock: pr.shock, aerial: !!pr.airShot, triggerOnHit: pr.triggerOnHit, triggerOnCrit: pr.triggerOnCrit, openingFrost: pr.openingFrost, openingLeech: pr.openingLeech, isTrigger: pr.isTrigger });
+          if (pr.emberCast) this.resolveEmberHit(pr.emberCast, e, pr.mult * shieldFactor);
+          this.hitEnemy(e, this.rollDamage(pr.mult * shieldFactor, pr.fire, { allowOpeningCrit }), n.x * 3, n.y * 3, { hitPos: pr.mesh.position, hitstop: 0.02, slow: pr.slow, stun: pr.stun, leech: pr.leech, poison: pr.poison, shock: pr.shock, aerial: !!pr.airShot, triggerOnHit: pr.triggerOnHit, triggerOnCrit: pr.triggerOnCrit, openingFrost: pr.openingFrost, openingLeech: pr.openingLeech, isTrigger: pr.isTrigger, growthSecondary: pr.growthSecondary });
           if (pr.split) {
-            for (let i = 0; i < 3; i++) { const a = Math.atan2(n.y, n.x) + (i - 1) * 0.7; this.fireProj(pr.mesh.position, new V2(Math.cos(a), Math.sin(a)), { speed: 12, mult: 0.45, fire: true, color: 0xffd27a, size: 0.1, life: 0.5, hit0: e, isTrigger: true }); }
-            this.projs[this.projs.length - 1].hit?.add(e);
+            for (const turn of [-0.62, 0, 0.62]) {
+              const a = Math.atan2(n.y, n.x) + turn;
+              this.fireProj(pr.mesh.position, new V2(Math.cos(a), Math.sin(a)), {
+                speed: 12, mult: Math.min(0.35, pr.mult * 0.26), fire: true, color: 0xffd27a, size: 0.1,
+                life: 0.5, volleyHits: pr.volleyHits, isTrigger: true, noFold: true, hit0: e,
+              });
+            }
           }
           if (pr.chain > 0) {
             let best = null, bd = 7;
             for (const o of this.enemies) if (!o.dead && !pr.hit.has(o)) { const dd = o.pos.distanceTo(e.pos); if (dd < bd) { bd = dd; best = o; } }
             if (best) { pr.chain--; this.spawnBeam(e.pos.x, e.pos.y + 0.7, e.pos.z, best.pos.x, best.pos.y + 0.7, best.pos.z, pr.color || 0xffe07a); const nd = new V2(best.pos.x - e.pos.x, best.pos.z - e.pos.z).normalize(); const sp = Math.hypot(pr.vx, pr.vz); pr.vx = nd.x * sp; pr.vz = nd.y * sp; pr.life = 0.8; continue; }
           }
-          if ((pr.pierce || 0) <= 0) { pr.life = 0; break; } else pr.pierce--;
+          if ((pr.pierce || 0) <= 0) { pr.life = 0; break; }
+          pr.pierce--;
+          if (pr.growthPierceMultiplier) {
+            pr.mult *= pr.growthPierceMultiplier;
+            pr.growthSecondary = pr.isTrigger = true;
+          }
         }
       }
       if (pr.hit0) { pr.hit.add(pr.hit0); pr.hit0 = null; }
@@ -5160,7 +5877,7 @@ export class Game {
           }
         }
         if (gz.healPlayer && this.state === 'play' && Math.hypot(p.pos.x - gz.x, p.pos.z - gz.z) < gz.r) {
-          this.heal(p.stats.maxHp * 0.035, true);
+          this.heal(p.stats.maxHp * 0.022, true);
         }
       }
     }
@@ -5357,16 +6074,18 @@ export class Game {
     let tx = p.pos.x, tz = p.pos.z;
     if (this.state === 'title') { tx = Math.sin(this.time * 0.08) * 6; tz = Math.cos(this.time * 0.06) * 4; }
     // 鎖定最佳立體斜角鏡頭（camYaw = 0.62，無需 Z/X 手動調整，畫面層次與景深最佳）
-    this.camYaw = 0.62;
+    const dc = this.devTune?.cam; // Dev Tuner 鏡頭覆寫（未調校時為 undefined，行為與原本相同）
+    this.camYaw = dc?.yaw ?? 0.62;
     this.camPos.x = lerp(this.camPos.x, tx, 1 - Math.exp(-dt * 6.5));
     this.camPos.z = lerp(this.camPos.z, tz, 1 - Math.exp(-dt * 6.5));
     this.camY = lerp(this.camY || 0, this.state === 'title' ? 0 : p.y * 0.85, 1 - Math.exp(-dt * 4));
     this.shake = Math.max(0, this.shake - dt * 3.8);
     const s = this.shake * this.shake * 0.18 * (this.settings.shake ? 1 : 0);
-    const preset = [
+    let preset = [
       { yK: 0.68, zK: 0.73, fov: 34 }, // 0: 關閉（標準視角）
       { yK: 0.52, zK: 0.85, fov: 38 }, // 1: 開啟（原低仰角視角）
     ][this.settings?.camAngle ? 1 : 0];
+    if (dc && (dc.yK != null || dc.zK != null || dc.fov != null)) preset = { yK: dc.yK ?? preset.yK, zK: dc.zK ?? preset.zK, fov: dc.fov ?? preset.fov };
     if (Math.abs(this.camera.fov - preset.fov) > 0.1) {
       this.camera.fov = lerp(this.camera.fov, preset.fov, 1 - Math.exp(-dt * 6));
       this.camera.updateProjectionMatrix();
@@ -5375,7 +6094,7 @@ export class Game {
     const punch = this.settings.shake ? (this.camPunch || 0) * 0.4 : 0;
     const trialDist = this.ambushTrial && this.camera.aspect < 0.8 ? 47 : 0;
     const baseDist = this.camDistOverride || trialDist || (this.interior ? 17 : this.photoMode ? 18 : this.state === 'title' ? 40 : 37);
-    const dist = baseDist * (this.interior ? 1 : (this.camZoom || 1)) * (1 + (this.tide?.zoomBonus || 0)) * (1 - punch);
+    const dist = baseDist * (this.interior ? 1 : (this.camZoom || 1)) * (1 + (this.tide?.zoomBonus || 0)) * (1 - punch) * (dc?.dist ?? 1);
     const yaw = this.state === 'title' ? 0.45 : (this.camYaw ?? 0.62);
     const horiz = dist * preset.zK;
     this.camera.position.set(

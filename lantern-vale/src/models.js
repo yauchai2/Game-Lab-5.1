@@ -270,12 +270,108 @@ export function buildHouse(roof, wall = 0xf3e2c0, w = 3.2, d = 2.8) {
 }
 export function buildFountain() {
   const g = new THREE.Group();
+  // 多層雕石噴水池主體：八角石基、金邊飾環、中層蓮花水盤與頂端星燈寶珠
   g.add(mesh(mergeGeometries([
-    part(new THREE.CylinderGeometry(1.7, 1.9, 0.5, 10), 0xcfc4b0, 0, 0.25, 0),
-    part(new THREE.CylinderGeometry(1.45, 1.45, 0.52, 10), 0x4aa8d8, 0, 0.27, 0),
-    part(new THREE.CylinderGeometry(0.28, 0.4, 1.3, 7), 0xcfc4b0, 0, 0.9, 0),
-    part(new THREE.SphereGeometry(0.45, 7, 4, 0, Math.PI * 2, 0, Math.PI / 2), 0xe0d6c2, 0, 1.45, 0),
+    part(new THREE.CylinderGeometry(2.02, 2.22, 0.24, 8), 0xbfb49e, 0, 0.12, 0),
+    part(new THREE.CylinderGeometry(1.78, 1.94, 0.46, 8), 0xd8ceba, 0, 0.42, 0),
+    part(new THREE.TorusGeometry(1.82, 0.06, 5, 16), 0xebd488, 0, 0.65, 0, Math.PI / 2, 0, 0),
+    part(new THREE.CylinderGeometry(0.36, 0.5, 1.25, 8), 0xd2c7b2, 0, 0.88, 0),
+    part(new THREE.CylinderGeometry(0.92, 0.56, 0.26, 8), 0xdfd5c2, 0, 1.48, 0),
+    part(new THREE.TorusGeometry(0.92, 0.045, 5, 16), 0xf2cf66, 0, 1.61, 0, Math.PI / 2, 0, 0),
+    part(new THREE.CylinderGeometry(0.2, 0.3, 0.68, 8), 0xd8ceba, 0, 1.88, 0),
+    part(new THREE.CylinderGeometry(0.42, 0.24, 0.16, 8), 0xe6dcc8, 0, 2.22, 0),
   ])));
+  // 下層與上層碧藍水面
+  const waterMat = new THREE.MeshBasicMaterial({ color: 0x3ec6e8, transparent: true, opacity: 0.88 });
+  const lowWater = new THREE.Mesh(new THREE.CylinderGeometry(1.62, 1.62, 0.08, 16), waterMat);
+  lowWater.position.y = 0.56; lowWater.userData.noNormal = true;
+  const midWater = new THREE.Mesh(new THREE.CylinderGeometry(0.78, 0.78, 0.06, 12), waterMat);
+  midWater.position.y = 1.56; midWater.userData.noNormal = true;
+  g.add(lowWater, midWater);
+  // 頂端發光星燈金珠＋水中星光暈環
+  const crownMat = new THREE.MeshBasicMaterial({ color: 0xffe488 });
+  const crownOrb = new THREE.Mesh(new THREE.OctahedronGeometry(0.22, 1), crownMat);
+  crownOrb.position.y = 2.52; crownOrb.userData.noNormal = true;
+  const glowMat = new THREE.MeshBasicMaterial({ color: 0x8ef2ff, transparent: true, opacity: 0.28, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
+  const poolGlow = new THREE.Mesh(new THREE.CircleGeometry(1.58, 20), glowMat);
+  poolGlow.rotation.x = -Math.PI / 2; poolGlow.position.y = 0.61; poolGlow.userData.noNormal = true;
+  const nightGlowMat = new THREE.MeshBasicMaterial({ color: 0xffd86b, transparent: true, opacity: 0.0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
+  const nightHalo = new THREE.Mesh(new THREE.CircleGeometry(2.65, 24), nightGlowMat);
+  nightHalo.rotation.x = -Math.PI / 2; nightHalo.position.y = 0.05; nightHalo.userData.noNormal = true;
+  g.add(crownOrb, poolGlow, nightHalo);
+  // 擴散水波漣漪環（3 層交錯擴散）
+  const ripples = [];
+  for (let i = 0; i < 3; i++) {
+    const rMat = new THREE.MeshBasicMaterial({ color: 0xdffbff, transparent: true, opacity: 0.55, depthWrite: false, side: THREE.DoubleSide });
+    const rMesh = new THREE.Mesh(new THREE.RingGeometry(0.78, 0.94, 24), rMat);
+    rMesh.rotation.x = -Math.PI / 2; rMesh.position.y = 0.62; rMesh.userData.noNormal = true;
+    g.add(rMesh);
+    ripples.push({ mesh: rMesh, mat: rMat, phase: i / 3 });
+  }
+  // 8 道外圍拋物線水柱＋4 道中層弧形水柱＋中央噴泉水花微粒
+  const dropGeo = new THREE.IcosahedronGeometry(0.065, 0);
+  const dropMat = new THREE.MeshBasicMaterial({ color: 0xd8f8ff, transparent: true, opacity: 0.9 });
+  const mistMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.55 });
+  const droplets = [];
+  for (let j = 0; j < 8; j++) {
+    const ang = (j / 8) * Math.PI * 2;
+    for (let k = 0; k < 5; k++) {
+      const m = new THREE.Mesh(dropGeo, dropMat);
+      m.userData.noNormal = true; m.userData.sharedGeo = true; m.userData.sharedMat = true;
+      g.add(m);
+      droplets.push({ mesh: m, kind: 'outer', ang, phase: k / 5 + (j % 2) * 0.1 });
+    }
+  }
+  for (let j = 0; j < 4; j++) {
+    const ang = (j / 4) * Math.PI * 2 + Math.PI / 4;
+    for (let k = 0; k < 4; k++) {
+      const m = new THREE.Mesh(dropGeo, dropMat);
+      m.userData.noNormal = true; m.userData.sharedGeo = true; m.userData.sharedMat = true;
+      g.add(m);
+      droplets.push({ mesh: m, kind: 'crown', ang, phase: k / 4 });
+    }
+  }
+  const mists = [];
+  for (let i = 0; i < 10; i++) {
+    const m = new THREE.Mesh(dropGeo, mistMat);
+    m.userData.noNormal = true; m.userData.sharedGeo = true; m.userData.sharedMat = true;
+    g.add(m);
+    mists.push({ mesh: m, ang: (i / 10) * Math.PI * 2, rad: 0.45 + (i % 3) * 0.42, phase: i / 10 });
+  }
+  g.userData.fountain = true;
+  g.userData.update = (t, nightFactor = 0) => {
+    crownOrb.rotation.y = t * 1.4;
+    crownOrb.position.y = 2.52 + Math.sin(t * 2.6) * 0.06;
+    waterMat.color.setHex(nightFactor > 0.35 ? 0x52daf8 : 0x3ec6e8);
+    glowMat.opacity = 0.24 + nightFactor * 0.32 + Math.sin(t * 3.1) * 0.05;
+    nightGlowMat.opacity = nightFactor * (0.28 + Math.sin(t * 2.4) * 0.05);
+    for (const rp of ripples) {
+      const u = (t * 0.55 + rp.phase) % 1;
+      const sc = 0.35 + u * 1.38;
+      rp.mesh.scale.setScalar(sc);
+      rp.mat.opacity = (1 - u) * (0.55 + nightFactor * 0.2);
+    }
+    for (const dr of droplets) {
+      const u = (t * (dr.kind === 'outer' ? 1.15 : 1.35) + dr.phase) % 1;
+      if (dr.kind === 'outer') {
+        const r = 0.72 + u * 0.76;
+        const y = 1.62 + Math.sin(u * Math.PI) * 0.58 - u * 1.02;
+        dr.mesh.position.set(Math.cos(dr.ang) * r, y, Math.sin(dr.ang) * r);
+        dr.mesh.scale.setScalar(0.75 + Math.sin(u * Math.PI) * 0.45);
+      } else {
+        const r = 0.14 + u * 0.54;
+        const y = 2.28 + Math.sin(u * Math.PI) * 0.52 - u * 0.72;
+        dr.mesh.position.set(Math.cos(dr.ang) * r, y, Math.sin(dr.ang) * r);
+        dr.mesh.scale.setScalar(0.65 + Math.sin(u * Math.PI) * 0.35);
+      }
+    }
+    for (const ms of mists) {
+      const u = (t * 0.48 + ms.phase) % 1;
+      const a = ms.ang + t * 0.35;
+      ms.mesh.position.set(Math.cos(a) * ms.rad, 0.72 + u * 1.55, Math.sin(a) * ms.rad);
+      ms.mesh.scale.setScalar(Math.sin(u * Math.PI) * (0.9 + nightFactor * 0.35));
+    }
+  };
   return g;
 }
 export function buildBoard() {

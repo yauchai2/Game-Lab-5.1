@@ -92,8 +92,65 @@ export function buildTable(umbrella) {
 function bench() { const g = new THREE.Group(); g.add(M([B(1.5, 0.1, 0.45, 0xa8744a, 0, 0.5, 0), B(1.5, 0.45, 0.08, 0x8a5a3b, 0, 0.8, -0.2), B(0.1, 0.5, 0.4, 0x4a3a32, -0.65, 0.25, 0), B(0.1, 0.5, 0.4, 0x4a3a32, 0.65, 0.25, 0)])); return g; }
 function barrel(x = 0, z = 0) { return part(new THREE.CylinderGeometry(0.34, 0.3, 0.7, 8), 0x8a5a3b, x, 0.35, z); }
 function crate(x, z, s = 0.6, y = 0) { return B(s, s, s, 0xb88a50, x, y + s / 2, z); }
-function lampPost(x, z) { const g = new THREE.Group(); g.add(M([part(new THREE.CylinderGeometry(0.07, 0.1, 2.2, 5), 0x3a3a44, 0, 1.1, 0), part(new THREE.CylinderGeometry(0.16, 0.16, 0.1, 6), 0x3a3a44, 0, 0.05, 0)]));
-  const lamp = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.4, 0.32), new THREE.MeshBasicMaterial({ color: 0xffd27a })); lamp.position.y = 2.35; g.add(lamp, M([B(0.42, 0.08, 0.42, 0x3a3a44, 0, 2.62, 0), B(0.42, 0.08, 0.42, 0x3a3a44, 0, 2.12, 0)])); return g; }
+function lampPost(seed = 0) {
+  const g = new THREE.Group();
+  g.add(M([
+    part(new THREE.CylinderGeometry(0.07, 0.105, 2.24, 6), 0x383844, 0, 1.12, 0),
+    part(new THREE.CylinderGeometry(0.18, 0.22, 0.16, 6), 0x383844, 0, 0.08, 0),
+    B(0.44, 0.08, 0.44, 0x383844, 0, 2.12, 0),
+    B(0.46, 0.08, 0.46, 0x383844, 0, 2.62, 0),
+    part(new THREE.ConeGeometry(0.32, 0.22, 4), 0x383844, 0, 2.77, 0, 0, Math.PI / 4, 0),
+    part(new THREE.OctahedronGeometry(0.07, 0), 0xe8c468, 0, 2.91, 0),
+  ]));
+  const glassMat = new THREE.MeshBasicMaterial({ color: 0xffe49e, transparent: true, opacity: 0.72 });
+  const glass = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.42, 0.32), glassMat);
+  glass.position.y = 2.37; glass.userData.noNormal = true;
+  const flameMat = new THREE.MeshBasicMaterial({ color: 0xfff5c0 });
+  const flame = new THREE.Mesh(new THREE.OctahedronGeometry(0.11, 0), flameMat);
+  flame.position.y = 2.35; flame.userData.noNormal = true;
+  const haloMat = new THREE.MeshBasicMaterial({ color: 0xffcf5a, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false });
+  const halo = new THREE.Mesh(new THREE.SphereGeometry(0.54, 8, 6), haloMat);
+  halo.position.y = 2.37; halo.userData.noNormal = true;
+  const coneMat = new THREE.MeshBasicMaterial({ color: 0xffd268, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
+  const cone = new THREE.Mesh(new THREE.ConeGeometry(1.55, 2.35, 12, 1, true), coneMat);
+  cone.position.y = 1.22; cone.userData.noNormal = true;
+  const poolMat = new THREE.MeshBasicMaterial({ color: 0xffd268, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
+  const pool = new THREE.Mesh(new THREE.CircleGeometry(1.75, 16), poolMat);
+  pool.rotation.x = -Math.PI / 2; pool.position.y = 0.06; pool.userData.noNormal = true;
+  const motes = [];
+  const moteGeo = new THREE.OctahedronGeometry(0.045, 0);
+  const moteMat = new THREE.MeshBasicMaterial({ color: 0xfff2a8, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false });
+  for (let i = 0; i < 3; i++) {
+    const m = new THREE.Mesh(moteGeo, moteMat);
+    m.userData.noNormal = true; m.userData.sharedGeo = true; m.userData.sharedMat = true;
+    g.add(m);
+    motes.push({ mesh: m, ang: (i / 3) * Math.PI * 2 + seed, rad: 0.42 + i * 0.14, y0: 2.15 + i * 0.18 });
+  }
+  g.add(glass, flame, halo, cone, pool);
+  g.userData.lamp = true;
+  g.userData.update = (t, nightFactor = 0) => {
+    const lit = Math.max(0, Math.min(1, nightFactor));
+    const flicker = 0.9 + Math.sin(t * 7.2 + seed) * 0.06 + Math.sin(t * 13.5 + seed * 1.7) * 0.04;
+    glassMat.color.setHex(lit > 0.25 ? 0xffe498 : 0xdfe6ec);
+    glassMat.opacity = 0.45 + lit * 0.5;
+    flame.visible = lit > 0.08;
+    flame.scale.set(0.85 + lit * 0.35, (0.9 + lit * 0.45) * flicker, 0.85 + lit * 0.35);
+    halo.visible = cone.visible = pool.visible = lit > 0.04;
+    haloMat.opacity = lit * 0.36 * flicker;
+    coneMat.opacity = lit * 0.15 * flicker;
+    poolMat.opacity = lit * 0.34 * flicker;
+    moteMat.opacity = lit * 0.85;
+    for (let i = 0; i < motes.length; i++) {
+      const mt = motes[i];
+      mt.mesh.visible = lit > 0.12;
+      if (!mt.mesh.visible) continue;
+      const a = mt.ang + t * (0.9 + i * 0.25);
+      mt.mesh.position.set(Math.cos(a) * mt.rad, mt.y0 + Math.sin(t * 2.4 + i * 2.1 + seed) * 0.18, Math.sin(a) * mt.rad);
+    }
+  };
+  g.userData.update(0, 0);
+  return g;
+}
 function planter(x, z, cols) { const parts = [part(new THREE.CylinderGeometry(0.4, 0.3, 0.45, 7), 0x9a7a5a, 0, 0.22, 0), part(new THREE.SphereGeometry(0.42, 6, 4), 0x4f9a4a, 0, 0.62, 0)]; cols.forEach((c, i) => parts.push(part(new THREE.IcosahedronGeometry(0.12, 0), c, Math.cos(i * 2.1) * 0.3, 0.9 + (i % 2) * 0.05, Math.sin(i * 2.1) * 0.3))); const g = new THREE.Group(); g.add(M(parts)); return g; }
 function cypress(s = 1) { const g = new THREE.Group(); g.add(M([part(new THREE.CylinderGeometry(0.1, 0.14, 0.5, 5), 0x6b4530, 0, 0.25, 0), part(new THREE.ConeGeometry(0.62, 2.4, 6), 0x3f8a4f, 0, 1.6, 0), part(new THREE.ConeGeometry(0.46, 1.4, 6), 0x4e9a58, 0, 2.5, 0)], { wind: [0.22, 0.5, 2.2] })); g.scale.setScalar(s); return g; }
 function blossom(col = 0xf59ac0) { const g = new THREE.Group(); g.add(M([part(new THREE.CylinderGeometry(0.16, 0.24, 1.6, 6), 0x6b4530, 0, 0.8, 0), part(new THREE.IcosahedronGeometry(1.15, 1), col, 0, 2.2, 0), part(new THREE.IcosahedronGeometry(0.8, 1), new THREE.Color(col).offsetHSL(0, 0, 0.06).getHex(), 0.7, 2.7, 0.3), part(new THREE.IcosahedronGeometry(0.7, 1), new THREE.Color(col).offsetHSL(0, 0, -0.05).getHex(), -0.7, 2.0, -0.3)], { wind: [0.24, 1.2, 2.0] })); return g; }
@@ -330,14 +387,15 @@ export function buildTownScenery({ gh, rng }) {
   // ---- 西南：牧場 ----
   place(fenceRing(3.4), L.pasture[0], L.pasture[1], 0, 0);
   for (let i = 0; i < 22; i++) { if (i === 5 || i === 6) continue; const a = i / 22 * 6.283; obstacles.push({ x: L.pasture[0] + Math.cos(a) * 3.4, z: L.pasture[1] + Math.sin(a) * 3.4, r: 0.3, h: 0 }); }
-  // ---- 街燈：沿主街與橫街，兩側對稱 ----
-  [[-2.7, -11], [2.7, -11], [-2.7, -16], [2.7, -16], [-2.7, 11], [2.7, 11], [-2.7, 16.5], [2.7, 16.5], [-11.5, -2.2], [-11.5, 2.2], [11.5, -2.2], [11.5, 2.2]].forEach(([x, z]) => place(lampPost(), x, z, 0, 0.25));
+  // ---- 街燈：沿主街與橫街，兩側對稱（黃昏／夜晚自動點亮並浮現光暈與流螢） ----
+  const lamps = [];
+  [[-2.7, -11], [2.7, -11], [-2.7, -16], [2.7, -16], [-2.7, 11], [2.7, 11], [-2.7, 16.5], [2.7, 16.5], [-11.5, -2.2], [-11.5, 2.2], [11.5, -2.2], [11.5, 2.2]].forEach(([x, z], i) => lamps.push(place(lampPost(i * 1.17), x, z, 0, 0.25)));
   // ---- 廣場：長椅、布告欄、倉庫、花盆 ----
   const spots = [];
   [[-5.6, 3.4], [5.6, 3.4], [-3.4, 5.6], [3.4, 5.6]].forEach(([x, z]) => { const ry = faceCenter(x, z); place(bench(), x, z, ry, 0.65); spots.push({ x, z, kind: 'sit', label: '坐下休憩（回復生命與法力）', top: 1.5, facing: ry }); });
   [[-6.6, -2.4], [6.6, -2.4]].forEach(([x, z], i) => place(planter(0, 0, i ? [0xffd45a, 0xff8fb0] : [0xff8fb0, 0xffffff]), x, z, 0, 0.5));
   spots.push({ x: L.well[0], z: L.well[1], kind: 'well_drink', label: '汲取甘泉（補滿蜜藥瓶）', top: 2.3 });
-  spots.push({ x: 0, z: -1, kind: 'fountain_wish', label: '許願噴泉（投 1 金幣獲得祝福）', top: 2.3 });
+  spots.push({ x: 0, z: 0, kind: 'fountain_wish', label: '許願噴泉（投 1 金幣獲得祝福）', top: 2.5 });
   // ---- 植被：只在外圍與岩壁上（圓潤闊葉樹為主，柏樹當背景，2 棵櫻花點綴） ----
   [[-20.5, -6], [-21, 6], [20.5, -7], [21, 6.5], [-17.5, 10.5], [17.5, 12.5], [-8, -17.5], [8.5, -18], [-12.5, -16.5], [13, -16.5], [-19, 13]].forEach(([x, z], i) => place(roundTree(1.0 + (i % 3) * 0.15), x, z, i, 0.6));
   [[-5.5, -20.5], [5.5, -20.5], [-10, -20], [10.5, -20], [-15, -18.5], [16, -18.5], [-22, -1], [22.5, 0.5]].forEach(([x, z], i) => place(cypress(1.3 + (i % 3) * 0.25), x, z, 0, 0.45));
@@ -346,5 +404,5 @@ export function buildTownScenery({ gh, rng }) {
   spot(buildBoard(), L.board[0], L.board[1], faceCenter(L.board[0], L.board[1]), 'quest', '任務布告欄', 1.2);
   spot(buildForge(), L.forge[0], L.forge[1], -PX, 'forge', '鐵匠鋪', 1.5);
   spot(buildMapTable(), L.mapTable[0], L.mapTable[1], 0, 'map', '出發地圖桌', 1.2);
-  return { group: g, obstacles, chimneys, spots };
+  return { group: g, obstacles, chimneys, spots, lamps };
 }
