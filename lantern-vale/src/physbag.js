@@ -507,7 +507,16 @@ export class PhysicsContainer {
 
   _bind() {
     let lastClickT = 0, lastClickUid = null;
+    this.canvas.addEventListener('contextmenu', e => {
+      e.preventDefault();
+      const p = this._pos(e), b = this._hit(p.x, p.y);
+      if (!b) return;
+      this.selectedUid = b.data.uid;
+      this.onSelect(b.data);
+      this.onDoubleClick(b.data);
+    });
     this.canvas.addEventListener('pointerdown', e => {
+      if (e.button === 2) return;
       const p = this._pos(e), b = this._hit(p.x, p.y);
       if (!b) return;
       this.canvas.setPointerCapture?.(e.pointerId);

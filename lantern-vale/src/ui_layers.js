@@ -25,18 +25,23 @@ export function bindGameLayers(game, definitions) {
     (requested && canFocus(requested) ? requested : targets(layer)[0] || layer.root).focus({ preventScroll: true });
   };
 
+const NON_BLOCKING_LAYERS = new Set(['inv', 'puzzleM', 'panelM', 'settings', 'codexModal', 'simRosterModal', 'simInspectModal']);
+
   function sync() {
     let returnTo;
     for (const layer of layers) {
       const visible = !layer.root.classList.contains('hide');
       if (visible === layer.visible) continue;
       layer.visible = visible;
+      const nonBlocking = NON_BLOCKING_LAYERS.has(layer.root.id);
       if (visible) {
         const focused = document.activeElement;
         layer.opener = layer.root.contains(focused) || focused === document.body ? layer.previousFocus : focused;
-        game.keys = {};
-        game.mouse.l = game.mouse.r = false;
-        game.clearTouchInput?.();
+        if (!nonBlocking) {
+          game.keys = {};
+          game.mouse.l = game.mouse.r = false;
+          game.clearTouchInput?.();
+        }
         stack.push(layer);
       } else {
         if (stack.at(-1) === layer) returnTo = layer.opener;
@@ -46,7 +51,8 @@ export function bindGameLayers(game, definitions) {
     for (const el of blocked) el.inert = false;
     blocked.clear();
     const top = stack.at(-1);
-    if (top) {
+    const topBlocking = !!top && !NON_BLOCKING_LAYERS.has(top.root.id);
+    if (topBlocking) {
       for (let node = top.root; node.parentElement && node !== document.body; node = node.parentElement) {
         for (const sibling of node.parentElement.children) {
           if (sibling === node || sibling.inert || sibling.matches('script, style, dialog, #toasts')) continue;
@@ -58,7 +64,7 @@ export function bindGameLayers(game, definitions) {
     if (nativeOpen()) return;
     if (returnTo?.isConnected && canFocus(returnTo)) {
       returnTo.focus({ preventScroll: true });
-    } else if (top && !top.root.contains(document.activeElement)) {
+    } else if (topBlocking && !top.root.contains(document.activeElement)) {
       focusLayer(top);
     }
   }
@@ -71,12 +77,14 @@ export function bindGameLayers(game, definitions) {
   const observer = new MutationObserver(sync);
   for (const layer of layers) observer.observe(layer.root, { attributes: true, attributeFilter: ['class'] });
   game.ui.blocksGameKey = event => {
+    const typing = !!event.target?.closest?.('input, select, textarea, [contenteditable]');
+    if (typing) return true;
     const native = nativeOpen();
     if (native) return native.id !== 'worldMap' || !['KeyM', 'Escape'].includes(event.code);
-    if (document.querySelector('#menuPop:not(.hide)')) return true;
     const top = stack.at(-1);
-    return !!top && (!top.shortcuts.includes(event.code) ||
-      !!event.target.closest?.('input, select, textarea, [contenteditable]'));
+    if (!top) return false;
+    if (NON_BLOCKING_LAYERS.has(top.root.id)) return false;
+    return !top.shortcuts.includes(event.code);
   };
   window.addEventListener('keydown', event => {
     const top = stack.at(-1);

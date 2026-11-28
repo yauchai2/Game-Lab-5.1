@@ -1274,6 +1274,7 @@ export function bindCharacters(game) {
 
   // 允許遊戲內從設定頁一鍵返回 3D 選角／帳號登入畫面！
   game.ui.returnToCharSelect = () => {
+    game.saveLogoutLocation?.();
     game.meta?.save?.();
     game.net.disconnect();
     game.ui.closeSettings?.();
@@ -1558,12 +1559,24 @@ export function bindCharacters(game) {
     running = false;
     game.toggleMount(true);
     game.slot = slot;
-    game.meta = new Meta(slot);
-    game.character = { ...activeSlotLook, job: selectedJob };
     const cls = CLASSES[selectedJob] || CLASSES[0];
-    const isNew = !game.meta.p.puzzle;
+    game.meta = new Meta(slot, false, cls.id);
+    game.character = { ...activeSlotLook, job: cls.id };
+    game.meta.p.activeJob = cls.id;
+    const isNew = !game.meta.p.puzzle || game.meta.p.puzzle.initializedClass !== cls.id;
+    if (isNew) {
+      game.meta.p.puzzle = null;
+      game.meta.p.weapon = cls.weapon;
+      game.meta.p.gear = {};
+    }
     ensurePuzzle(game.meta.p, cls.id);
-    if (isNew) { game.meta.p.weapon = cls.weapon; game.meta.save(); }
+    // 切換職業後強制清空並僅還原該職業專屬裝備，絕不殘留前一個職業的裝備與技能
+    if (game.player) {
+      game.player.equip = {};
+      game.restoreGear?.();
+      game.recalc?.();
+    }
+    game.meta.save();
     try {
       localStorage.setItem(key(slot), JSON.stringify({ ...game.character, name: game.playerName, hood: game.hoodIdx }));
       localStorage.setItem(slotKeys(0).activeSlotKey, JSON.stringify(slot));

@@ -84,32 +84,40 @@ export const CLASSES = [
   },
 ];
 
+export const WEAPON_LABELS = { shield: '盾劍', bow: '弓箭', staff: '法杖', blades: '雙刃' };
+
+export function isSkillAllowedForWeapon(gemId, weapon = null) {
+  const def = ACTIVE_GEMS[gemId];
+  if (!def || !def.weapons || !weapon) return true;
+  return def.weapons.includes(weapon);
+}
+
 export const ACTIVE_GEMS = {
-  bolt:  { id: 'bolt',  type: 'active', name: '餘燼飛彈', short: '焰彈', icon: '🔥', color: '#e26a3c', price: 14, cd: 0.42, mana: 8,  shape: [[0,0],[1,0]], desc: '發射熾熱餘燼彈命中敵人（消耗法力 8）。' },
-  slam:  { id: 'slam',  type: 'active', name: '根鬚震擊', short: '震擊', icon: '🌿', color: '#5fa85a', price: 16, cd: 4.5,  mana: 0,  shape: [[0,0],[1,0],[0,1],[1,1]], desc: '撼動地面造成範圍傷害並暈眩敵人 1.1 秒。' },
-  wisp:  { id: 'wisp',  type: 'active', name: '螢火護衛', short: '光螢', icon: '✦',  color: '#e5b83b', price: 18, cd: 10.0, mana: 10, shape: [[0,0],[1,0],[2,0]], desc: '召喚環繞自身並自動追蹤敵人的光螢。' },
-  rain:  { id: 'rain',  type: 'active', name: '星羽箭雨', short: '箭雨', icon: '🏹', color: '#4c94d8', price: 18, cd: 5.0,  mana: 12, shape: [[0,0],[0,1],[1,1]], desc: '在瞄準區域降下多波星羽流星造成範圍傷害。' },
-  trap:  { id: 'trap',  type: 'active', name: '苔霧陷阱', short: '陷阱', icon: '🪤', color: '#8d6cc8', price: 16, cd: 4.0,  mana: 8,  shape: [[0,0],[1,0],[0,1],[1,1]], desc: '在目標地點投出燈苔陷阱，引爆並減速敵人。' },
-  whirl:   { id: 'whirl',   type: 'active', name: '旋風燈舞', short: '燈舞', icon: '🌀', color: '#d85a7a', price: 18, cd: 4.2,  mana: 10, shape: [[0,0],[1,0],[2,0],[1,1]], desc: '以自身為中心釋放旋轉熾焰燈環斬擊周圍敵人。' },
-  mark:    { id: 'mark',    type: 'active', name: '微弱印記', short: '印記', icon: '🎯', color: '#a84ec8', price: 12, cd: 6.0,  mana: 6,  shape: [[0,0]], desc: '詛咒目標區域，使敵人 6 秒內受到傷害 +30%。' },
-  meteor:  { id: 'meteor',  type: 'active', name: '星隕天降', short: '星隕', icon: '☄',  color: '#e04f2c', price: 28, cd: 6.5,  mana: 14, shape: [[0,0],[1,0],[0,1],[1,1]], desc: '召喚燃燒隕石轟擊目標區域並留下烈焰震波。' },
-  nova:    { id: 'nova',    type: 'active', name: '極光新星', short: '極光', icon: '❄',  color: '#46b0e8', price: 26, cd: 5.8,  mana: 12, shape: [[1,0],[0,1],[1,1],[2,1]], desc: '爆發雙層冰晶極光環，重創並深度冰緩周圍敵人。' },
-  prism:   { id: 'prism',   type: 'active', name: '折光棱鏡', short: '棱鏡', icon: '💎', color: '#38b5a0', price: 26, cd: 7.0,  mana: 12, shape: [[0,0],[0,1],[1,1]], desc: '立起旋轉折光水晶，自動向周圍敵人折射光束。' },
-  phantom: { id: 'phantom', type: 'active', name: '影霧幻陣', short: '幻陣', icon: '🌫', color: '#9c5ad8', price: 26, cd: 5.5,  mana: 10, shape: [[0,0],[1,0],[1,1]], desc: '原地留下發光幻影並瞬移閃避，片刻後引爆重創敵人。' },
-  sakura:  { id: 'sakura',  type: 'active', name: '櫻吹雪',   short: '櫻雪', icon: '🌸', color: '#eb7aa8', price: 24, cd: 5.2,  mana: 11, shape: [[1,0],[0,1],[1,1]], desc: '捲起漫天櫻花旋風斬擊敵人並留下持續回復與傷害的花瓣領域。' },
-  thunder: { id: 'thunder', type: 'active', name: '雷霆落雷', short: '落雷', icon: '⚡', color: '#5c84e8', price: 26, cd: 4.8,  mana: 12, shape: [[0,0],[0,1],[1,1],[1,2]], desc: '自天穹召喚多道連鎖雷霆劈擊附近敵人，施加感電（易傷 +25%）。' },
-  quakeg:  { id: 'quakeg',  type: 'active', name: '星晶震盪', short: '星震', icon: '🗿', color: '#64a89e', price: 28, cd: 6.2,  mana: 14, shape: [[0,0],[1,0],[0,1],[1,1]], desc: '召喚星晶巨像之力連續重擊地面 2 波，大幅擊退並暈眩群敵。' },
+  bolt:  { id: 'bolt',  type: 'active', weapons: ['staff'],  name: '餘燼飛彈', short: '焰彈', icon: '🔥', color: '#e26a3c', price: 14, cd: 1.35, mana: 6,  shape: [[0,0],[1,0]], desc: '【法杖】發射熾熱餘燼彈命中敵人（1.45× 傷 · 耗魔 6）。' },
+  slam:  { id: 'slam',  type: 'active', weapons: ['shield'], name: '根鬚震擊', short: '震擊', icon: '🌿', color: '#5fa85a', price: 16, cd: 4.2,  mana: 0,  shape: [[0,0],[1,0],[0,1],[1,1]], desc: '【盾劍】撼動地面造成範圍傷害並暈眩敵人 1.1 秒。' },
+  wisp:  { id: 'wisp',  type: 'active', weapons: null,       name: '螢火護衛', short: '光螢', icon: '✦',  color: '#e5b83b', price: 18, cd: 10.0, mana: 10, shape: [[0,0],[1,0],[2,0]], desc: '【通用】召喚環繞自身並自動追蹤敵人的光螢。' },
+  rain:  { id: 'rain',  type: 'active', weapons: ['bow'],    name: '星羽箭雨', short: '箭雨', icon: '🏹', color: '#4c94d8', price: 18, cd: 3.4,  mana: 9,  shape: [[0,0],[0,1],[1,1]], desc: '【弓箭】在瞄準區域降下 2 波星羽流星造成範圍傷害（耗魔 9）。' },
+  trap:  { id: 'trap',  type: 'active', weapons: ['bow'],    name: '苔霧陷阱', short: '陷阱', icon: '🪤', color: '#8d6cc8', price: 16, cd: 4.0,  mana: 8,  shape: [[0,0],[1,0],[0,1],[1,1]], desc: '【弓箭】在目標地點投出燈苔陷阱，引爆並減速敵人。' },
+  whirl:   { id: 'whirl',   type: 'active', weapons: ['blades'], name: '旋風燈舞', short: '燈舞', icon: '🌀', color: '#d85a7a', price: 18, cd: 2.6,  mana: 7, shape: [[0,0],[1,0],[2,0],[1,1]], desc: '【雙刃】以自身為中心釋放高速旋風斬（2.35× 傷＋汲血 3 · 耗魔 7）。' },
+  mark:    { id: 'mark',    type: 'active', weapons: null,       name: '微弱印記', short: '印記', icon: '🎯', color: '#a84ec8', price: 12, cd: 6.0,  mana: 6,  shape: [[0,0]], desc: '【通用】詛咒目標區域，使敵人 6 秒內受到傷害 +30%。' },
+  meteor:  { id: 'meteor',  type: 'active', weapons: ['staff'],  name: '星隕天降', short: '星隕', icon: '☄',  color: '#e04f2c', price: 28, cd: 6.5,  mana: 14, shape: [[0,0],[1,0],[0,1],[1,1]], desc: '【法杖】召喚燃燒隕石轟擊目標區域並留下烈焰震波。' },
+  nova:    { id: 'nova',    type: 'active', weapons: ['staff'],  name: '極光新星', short: '極光', icon: '❄',  color: '#46b0e8', price: 26, cd: 5.8,  mana: 12, shape: [[1,0],[0,1],[1,1],[2,1]], desc: '【法杖】爆發雙層冰晶極光環，重創並深度冰緩周圍敵人。' },
+  prism:   { id: 'prism',   type: 'active', weapons: null,       name: '折光棱鏡', short: '棱鏡', icon: '💎', color: '#38b5a0', price: 26, cd: 7.0,  mana: 12, shape: [[0,0],[0,1],[1,1]], desc: '【通用】立起旋轉折光水晶，自動向周圍敵人折射光束。' },
+  phantom: { id: 'phantom', type: 'active', weapons: ['blades'], name: '影霧幻陣', short: '幻陣', icon: '🌫', color: '#9c5ad8', price: 26, cd: 5.5,  mana: 10, shape: [[0,0],[1,0],[1,1]], desc: '【雙刃】原地留下發光幻影並瞬移閃避，片刻後引爆重創敵人。' },
+  sakura:  { id: 'sakura',  type: 'active', weapons: ['staff'],  name: '櫻吹雪',   short: '櫻雪', icon: '🌸', color: '#eb7aa8', price: 24, cd: 3.6,  mana: 8, shape: [[1,0],[0,1],[1,1]], desc: '【法杖】捲起櫻花旋風斬擊敵人（2.15× 傷）並留下回復與緩速花瓣領域。' },
+  thunder: { id: 'thunder', type: 'active', weapons: null,       name: '雷霆落雷', short: '落雷', icon: '⚡', color: '#5c84e8', price: 26, cd: 4.8,  mana: 12, shape: [[0,0],[0,1],[1,1],[1,2]], desc: '【通用】自天穹召喚多道連鎖雷霆劈擊附近敵人，施加感電（易傷 +25%）。' },
+  quakeg:  { id: 'quakeg',  type: 'active', weapons: ['shield'], name: '星晶震盪', short: '星震', icon: '🗿', color: '#64a89e', price: 28, cd: 6.2,  mana: 14, shape: [[0,0],[1,0],[0,1],[1,1]], desc: '【盾劍】召喚星晶巨像之力連續重擊地面 2 波，大幅擊退並暈眩群敵。' },
   // Phase V4：10 顆全新 3D 召喚／招牌主動寶石（Piloto Studio 四大技能包實機網格！）
-  paladin_sword:   { id: 'paladin_sword',   type: 'active', name: '聖劍天降', short: '聖劍', icon: '⚔️', color: '#f2b830', price: 26, cd: 5.2, mana: 11, shape: [[0,0],[0,1],[0,2]], desc: '召喚巨型 3D 聖光英雄劍從天垂直插地，引發聖環震波並暈眩周圍敵人。' },
-  fire_whale:      { id: 'fire_whale',      type: 'active', name: '熾炎巨鯨', short: '火鯨', icon: '🐋', color: '#e85a2a', price: 34, cd: 7.2, mana: 16, shape: [[0,0],[1,0],[2,0],[1,1]], desc: '召喚 3D 火焰巨鯨自地面破土躍擊重砸目標區域，留下大片熔岩火海！' },
-  thunder_phoenix: { id: 'thunder_phoenix', type: 'active', name: '雷霆鳳凰', short: '雷鳳', icon: '🦅', color: '#5698f0', price: 34, cd: 6.8, mana: 15, shape: [[1,0],[0,1],[1,1],[2,1]], desc: '召喚 3D 雷霆巨鳳展翅向前貫穿衝鋒，沿途劈落連鎖感電雷弧！' },
-  dark_wolf:       { id: 'dark_wolf',       type: 'active', name: '暗影巨狼', short: '冥狼', icon: '🐺', color: '#8a3ec8', price: 32, cd: 6.0, mana: 13, shape: [[0,0],[1,0],[1,1]], desc: '召喚 3D 冥界巨狼破影猛咬目標區域，重創敵人並施加 6 秒易傷（+30%）。' },
-  healing_tree:    { id: 'healing_tree',    type: 'active', name: '繁花聖樹', short: '聖樹', icon: '🌳', color: '#52b868', price: 28, cd: 9.0, mana: 14, shape: [[0,0],[1,0],[0,1]], desc: '種下 3D 綻放花樹 6.5 秒，持續治療範圍內友軍、驅散異常並緩速敵人！' },
-  black_hole:      { id: 'black_hole',      type: 'active', name: '星域黑洞', short: '黑洞', icon: '🕳️', color: '#7848d8', price: 32, cd: 7.5, mana: 15, shape: [[0,0],[1,0],[0,1],[1,1]], desc: '展開 3D 重力黑洞持續向心牽引周圍怪海，結束時引爆空間震波！' },
-  blue_tornado:    { id: 'blue_tornado',    type: 'active', name: '幽藍龍捲', short: '藍捲', icon: '🌪️', color: '#2ea8e8', price: 28, cd: 5.8, mana: 12, shape: [[0,0],[0,1],[1,1]], desc: '召喚 3D 幽藍魂火龍捲向前捲起敵群，與水窪／毒霧連攜可觸發廣域元素反應！' },
-  spear_cage:      { id: 'spear_cage',      type: 'active', name: '雷槍聖牢', short: '雷牢', icon: '🔱', color: '#4c88e0', price: 30, cd: 6.5, mana: 13, shape: [[0,0],[1,0],[0,1],[1,1]], desc: '召喚 8 根 3D 騎士雷槍環形插地困住敵群並持續感電傷害！' },
-  sword_beams:     { id: 'sword_beams',     type: 'active', name: '附魔劍氣', short: '劍氣', icon: '🌙', color: '#d85898', price: 24, cd: 3.8, mana: 9,  shape: [[0,0],[1,0],[2,0]], desc: '揮出三道穿透 3D 月牙附魔劍氣波，專精高速直線清掃怪海。' },
-  candle_ward:     { id: 'candle_ward',     type: 'active', name: '魂火燭陣', short: '燭陣', icon: '🕯️', color: '#38b8d8', price: 26, cd: 8.5, mana: 10, shape: [[0,0],[1,0]], desc: '展開 6 支 3D 幽藍蠟燭法陣 6 秒，站於陣內持續回血回魔並灼燒踏入敵人！' },
+  paladin_sword:   { id: 'paladin_sword',   type: 'active', weapons: ['shield'], name: '聖劍天降', short: '聖劍', icon: '⚔️', color: '#f2b830', price: 26, cd: 3.6, mana: 8, shape: [[0,0],[0,1],[0,2]], desc: '【盾劍】召喚巨型聖光英雄劍插地引發聖環震波（2.35× 傷＋暈眩 1.2 秒＋回血 5%）。' },
+  fire_whale:      { id: 'fire_whale',      type: 'active', weapons: ['staff'],  name: '熾炎巨鯨', short: '火鯨', icon: '🐋', color: '#e85a2a', price: 34, cd: 7.2, mana: 16, shape: [[0,0],[1,0],[2,0],[1,1]], desc: '【法杖】召喚 3D 火焰巨鯨自地面破土躍擊重砸目標區域，留下大片熔岩火海！' },
+  thunder_phoenix: { id: 'thunder_phoenix', type: 'active', weapons: ['bow'],    name: '雷霆鳳凰', short: '雷鳳', icon: '🦅', color: '#5698f0', price: 34, cd: 6.8, mana: 15, shape: [[1,0],[0,1],[1,1],[2,1]], desc: '【弓箭】召喚 3D 雷霆巨鳳展翅向前貫穿衝鋒，沿途劈落連鎖感電雷弧！' },
+  dark_wolf:       { id: 'dark_wolf',       type: 'active', weapons: ['blades'], name: '暗影巨狼', short: '冥狼', icon: '🐺', color: '#8a3ec8', price: 32, cd: 6.0, mana: 13, shape: [[0,0],[1,0],[1,1]], desc: '【雙刃】召喚 3D 冥界巨狼破影猛咬目標區域，重創敵人並施加 6 秒易傷（+30%）。' },
+  healing_tree:    { id: 'healing_tree',    type: 'active', weapons: ['staff'],  name: '繁花聖樹', short: '聖樹', icon: '🌳', color: '#52b868', price: 28, cd: 9.0, mana: 14, shape: [[0,0],[1,0],[0,1]], desc: '【法杖】種下 3D 綻放花樹 6.5 秒，持續治療範圍內友軍、驅散異常並緩速敵人！' },
+  black_hole:      { id: 'black_hole',      type: 'active', weapons: ['staff'],  name: '星域黑洞', short: '黑洞', icon: '🕳️', color: '#7848d8', price: 32, cd: 7.5, mana: 15, shape: [[0,0],[1,0],[0,1],[1,1]], desc: '【法杖】展開 3D 重力黑洞持續向心牽引周圍怪海，結束時引爆空間震波！' },
+  blue_tornado:    { id: 'blue_tornado',    type: 'active', weapons: ['staff'],  name: '幽藍龍捲', short: '藍捲', icon: '🌪️', color: '#2ea8e8', price: 28, cd: 5.8, mana: 12, shape: [[0,0],[0,1],[1,1]], desc: '【法杖】召喚 3D 幽藍魂火龍捲向前捲起敵群，與水窪／毒霧連攜可觸發廣域元素反應！' },
+  spear_cage:      { id: 'spear_cage',      type: 'active', weapons: ['shield'], name: '雷槍聖牢', short: '雷牢', icon: '🔱', color: '#4c88e0', price: 30, cd: 6.5, mana: 13, shape: [[0,0],[1,0],[0,1],[1,1]], desc: '【盾劍】召喚 8 根 3D 騎士雷槍環形插地困住敵群並持續感電傷害！' },
+  sword_beams:     { id: 'sword_beams',     type: 'active', weapons: ['blades'], name: '附魔劍氣', short: '劍氣', icon: '🌙', color: '#d85898', price: 24, cd: 3.8, mana: 9,  shape: [[0,0],[1,0],[2,0]], desc: '【雙刃】揮出三道穿透 3D 月牙附魔劍氣波，專精高速直線清掃怪海。' },
+  candle_ward:     { id: 'candle_ward',     type: 'active', weapons: ['staff'],  name: '魂火燭陣', short: '燭陣', icon: '🕯️', color: '#38b8d8', price: 26, cd: 8.5, mana: 10, shape: [[0,0],[1,0]], desc: '【法杖】展開 6 支 3D 幽藍蠟燭法陣 6 秒，站於陣內持續回血回魔並灼燒踏入敵人！' },
 };
 
 export const SUPPORT_GEMS = {
@@ -221,7 +229,7 @@ export function canPlace(placed, gemId, x, y, rot, level = 1, ignoreUid = null) 
 
 // 計算棋盤上所有主動技能與相鄰（上下左右邊相連）的輔助寶石加成與邏輯電路觸發鏈
 // Phase M4B：支援 partyGemId（小隊羈絆插座，自動共享給全盤主動技能與同隊隊友）
-export function computeBoard(placed, partyGemId = null) {
+export function computeBoard(placed, partyGemId = null, weapon = null) {
   const occ = occupiedMap(placed);
   const partySup = (partyGemId && SUPPORT_GEMS[partyGemId] && partyGemId !== 'coh' && partyGemId !== 'coc') ? SUPPORT_GEMS[partyGemId] : null;
   const supportToActives = new Map();
@@ -266,9 +274,12 @@ export function computeBoard(placed, partyGemId = null) {
     if (partySup && !linkedDefs.some(s => s.id === partySup.id)) {
       linkedDefs.push(partySup);
     }
+    const weaponAllowed = !weapon || isSkillAllowedForWeapon(def.id, weapon);
+    const reqWeaponLabel = def.weapons ? def.weapons.map(w => WEAPON_LABELS[w] || w).join('／') : null;
     const mod = {
       multi: 0, echo: 0, area: 0, dmgMult: 1, fire: def.id === 'bolt', chain: 0, cdr: 0, frost: 0, leech: 0, shock: 0,
       split: false, orbit: false, bluefire: false, vortex: false, vfxTheme: null,
+      weaponAllowed, reqWeaponLabel,
       partyShared: partySup ? partySup.id : null,
       triggerOnHit: [...triggerOnHit], triggerOnCrit: [...triggerOnCrit],
       supports: linkedDefs,
@@ -638,9 +649,29 @@ export function bindPuzzleUI(g) {
             }
           }
         };
+        cell.ondblclick = e => {
+          e.preventDefault();
+          if (holding || !item) return;
+          const nextRot = ((item.rot || 0) + 1) % 4;
+          if (canPlace(placed, item.id, item.x, item.y, nextRot, level, item.uid)) {
+            item.rot = nextRot;
+            g.audio.sfx('ui'); g.meta.save(); g.recalc(); render();
+          } else {
+            const idx = placed.findIndex(p => p.uid === item.uid);
+            if (idx >= 0) placed.splice(idx, 1);
+            setHolding({ source: 'board', uid: item.uid, id: item.id, rot: nextRot, origX: item.x, origY: item.y, origRot: item.rot || 0 });
+            g.audio.sfx('ui'); render();
+          }
+        };
         cell.oncontextmenu = e => {
           e.preventDefault();
-          if (holding) { holding.rot = (holding.rot + 1) % 4; g.audio.sfx('ui'); render(); }
+          if (holding) { holding.rot = (holding.rot + 1) % 4; g.audio.sfx('ui'); render(); return; }
+          if (item) {
+            const idx = placed.findIndex(p => p.uid === item.uid);
+            if (idx >= 0) placed.splice(idx, 1);
+            pz.bag.push({ uid: item.uid, id: item.id, rot: item.rot || 0 });
+            g.audio.sfx('ui'); g.meta.save(); g.recalc(); render();
+          }
         };
         gridEl.append(cell);
       }
@@ -721,6 +752,26 @@ export function bindPuzzleUI(g) {
       const txt = document.createElement('span');
       txt.innerHTML = `<b>${def.icon} ${def.name}</b><small>${def.type === 'active' ? '主動' : '輔助'}</small>`;
       card.append(txt);
+      const quickPlace = e => {
+        e.preventDefault();
+        returnHolding();
+        for (let rot = 0; rot < 4; rot++) {
+          for (let gy = 0; gy < GRID; gy++) {
+            for (let gx = 0; gx < GRID; gx++) {
+              if (canPlace(placed, item.id, gx, gy, rot, level)) {
+                const bi = pz.bag.findIndex(b => b.uid === item.uid);
+                if (bi >= 0) pz.bag.splice(bi, 1);
+                placed.push({ uid: item.uid, id: item.id, x: gx, y: gy, rot });
+                g.audio.sfx('pickup'); g.meta.save(); g.recalc(); render();
+                return;
+              }
+            }
+          }
+        }
+        g.ui?.toast?.('棋盤空間不足，請先卸下或旋轉其他寶石', '#ff9a8a');
+      };
+      card.ondblclick = quickPlace;
+      card.oncontextmenu = quickPlace;
       card.onclick = () => {
         if (holding?.uid === item.uid) { setHolding(null); render(); return; }
         returnHolding();

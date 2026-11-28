@@ -223,7 +223,10 @@ export class UI {
       slot.addEventListener('touchstart', event => {
         if (game.canUseTouchControls()) event.preventDefault();
       }, { passive: false });
-      slot.addEventListener('contextmenu', event => event.preventDefault());
+      slot.addEventListener('contextmenu', event => {
+        event.preventDefault();
+        if (game.state === 'play') { game.audio.sfx('ui'); this.openPuzzle?.(); }
+      });
       slot.addEventListener('pointerdown', event => {
         if (event.pointerType !== 'touch' && event.pointerType !== 'pen') return;
         event.preventDefault();
@@ -269,7 +272,7 @@ export class UI {
       game.net.connect(game.playerName, game.hoodIdx, game.party);
       const title = $('title');
       if (title.contains(document.activeElement)) document.activeElement.blur();
-      title.classList.add('hide'); $('hud').classList.remove('hide'); game.enterTown();
+      title.classList.add('hide'); $('hud').classList.remove('hide'); game.restoreLastLocation();
       const step = openingStep(game.meta.p);
       if (step) recordOpeningEvent(game, 'player_ready', step);
       syncHotbarKeyLabels(game);
@@ -419,6 +422,19 @@ export class UI {
       </div></div>`;
     const shards = game.meta.p.shards || 0;
     el.querySelectorAll('.eq-mini').forEach(b => {
+      const quickUnequip = e => {
+        e.preventDefault();
+        const k = b.dataset.eqslot, cur = game.player.equip?.[k];
+        if (!cur) return;
+        addGearToBag(game, cur);
+        delete game.player.equip[k];
+        rememberGear(game); game.meta.save(); game.recalc();
+        game.audio.sfx('ui');
+        this.toast(`🎒 已卸下 ${cur.name}`, '#ffd85a');
+        this.renderBagEquipStrip(game); this.renderInv(game, true);
+      };
+      b.ondblclick = quickUnequip;
+      b.oncontextmenu = quickUnequip;
       b.onclick = () => {
         const k = b.dataset.eqslot, it = eq[k], info = $('bagSelInfo'), btns = $('bagBtns');
         el.querySelectorAll('.eq-slot.sel').forEach(x => x.classList.remove('sel'));
@@ -1204,7 +1220,7 @@ export class UI {
           qt.title = '';
           qTi.textContent = '巡燈旅程';
           qDs.textContent = {
-            lamp: g.field === 1 ? '點亮南門路燈' : '前往南門，點亮第一盞燈',
+            lamp: g.field === 1 ? '點亮南門路燈' : '前往晨光草原',
             spar: '側閃幼狂豬的衝鋒，趁收招反擊',
             support: '準備寶石，進入草原洞窟',
             resume: '繼續草原洞窟',
@@ -1246,7 +1262,8 @@ export class UI {
     }
     const qr = $('qtRegion');
     if (qr) {
-      const rl = (g.state === 'play' && !g.interior && !g.photoMode && !g.caveRun) ? trackerLine(g.meta?.p || {}, g.field || 0) : null;
+      const showRegionQuest = g.state === 'play' && !g.interior && !g.photoMode && !g.caveRun && !openingStep(g.meta.p);
+      const rl = showRegionQuest ? trackerLine(g.meta.p, g.field || 0) : null;
       if (rl) { const t = `🗺️ ${rl.title} · ${rl.text}`; if (qr.textContent !== t) qr.textContent = t; }
       qr.hidden = !rl;
     }
@@ -1381,7 +1398,7 @@ export class UI {
     const destination = navigationTarget(g);
     compass.hidden = this.practiceFocused || (!destination && !townOpening);
     if (townOpening && !destination) {
-      const label = '點亮南門路燈 · 打開任務出發';
+      const label = '前往晨光草原 · 打開任務出發';
       if (compass.textContent !== label) compass.textContent = label;
     } else if (destination) {
       const label = `${destination.label} · ${describeMapTarget(p.pos, destination)}`;

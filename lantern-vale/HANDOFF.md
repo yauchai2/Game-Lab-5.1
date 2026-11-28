@@ -1,5 +1,13 @@
 # 交接說明（Claude → Codex，2026-11-22）
 
+## 2026-11-28 六大系統重構：職業獨立存檔、登出還原地點、全物件雙擊／右鍵、非阻擋式 UI、武器綁定技能與五職初始技平衡
+
+- **職業獨立角色存檔**（`src/meta.js`、`src/characters.js`）：新增 `jobProfileKey(slot, jobId)`，切換不同職業時載入各自獨立存檔並重置裝備／技能拼圖，不再跨職殘留裝備與技能。
+- **登出地點持久化與還原**（`src/game.js`、`src/characters.js`、`src/ui.js`）：實作 `saveLogoutLocation()`（登出、離頁與每 5 秒自動保存區域＋座標）與 `restoreLastLocation()`，重新登入自動回到上次登出地點。
+- **全物件／裝備／技能雙擊與右鍵快捷動作**（`src/physbag.js`、`src/ui.js`、`src/puzzle.js`）：背包雙擊／右鍵裝備或使用；已穿裝備槽雙擊／右鍵卸下；拼圖袋雙擊／右鍵自動找空位放入；棋盤雙擊旋轉、右鍵卸下；熱鍵欄右鍵開啟拼圖。
+- **非阻擋式遊戲面板**（`src/ui_layers.js`、`src/index.html`）：背包、拼圖、設定、圖鑑與資訊面板改為 `NON_BLOCKING_LAYERS` 與外層 `pointer-events: none`，不鎖住背景戰鬥與移動。
+- **武器專屬技能綁定與五職初始技平衡**（`src/puzzle.js`、`src/game.js`）：全數主動技依武器分類限制施放；五職開局技能 DPS 落差由 7 倍收斂至 1.79 倍內。
+
 ## 2026-11-27 手機版 P1 & P2 UI/UX 優化（Build `0cc1e458c816`）
 
 - **P1 技能拖曳瞄準與取消區**（`src/touch.js`、`src/index.html`）：新增純函式 `computeSkillDragAim`，於 `#sk-s0..3` 按住滑動超過 `16px` 即切換為方向落點瞄準並顯示 `#touchCancelZone`（滑入右上取消區放開即取消施法）；輕點維持自動鎖敵。
