@@ -1350,7 +1350,7 @@ export class Game {
     const dmgScale = (lv <= 5 ? (1 + (lv - 1) * 0.18) : (1.72 * Math.pow(1.07, lv - 5))) * diff.enemyDmg * stageMul.dmgMul * pace.enemyDamage;
     const atlas = (!this.caveRun && !this.field && this.depth >= 0) ? computeAtlasSummary(ensureAtlas(this.meta.p)) : null;
     const DEF = {
-      slime: { hp: 30, spd: 2.7, dmg: 9, r: 0.45, build: () => buildSlime(pick(this.rng, [0x7fc35a, 0x9bd06a, 0x6fb86a])) },
+      slime: { hp: 52, spd: 2.7, dmg: 9, r: 0.45, build: () => buildSlime(pick(this.rng, [0x7fc35a, 0x9bd06a, 0x6fb86a])) },
       thorn: { hp: 26, spd: 2.2, dmg: 10, r: 0.4, build: buildThorn },
       boar: { hp: 58, spd: 2.6, dmg: 16, r: 0.55, build: buildBoar },
       moth: { hp: 36, spd: 3.0, dmg: 14, r: 0.45, build: buildMoth },
