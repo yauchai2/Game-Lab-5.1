@@ -4,6 +4,7 @@ import { MMO_SETS, MMO_SET_IDS } from './mmo_rpg.js';
 import { getRuneDef } from './mmo_world.js';
 import { formatPotentialLines } from './mmo_endgame.js';
 import { legacyGearRank, pickCatalogGear } from './itemdb.js';
+import { classifyBoon, rollOrthogonalChoices } from './affix_synergy.js';
 import { OPENING_BADGE } from './opening.js';
 
 export const RARITY = [
@@ -204,16 +205,12 @@ export const BOONS = [
 ];
 
 export function rollBoons(r, taken, skills, n = 3) {
-  const out = [];
+  const guaranteed = [];
   // early: guarantee skill unlocks
-  if (!skills.slam) out.push(BOONS[0]);
-  if (!skills.wisp && out.length < 2 && (skills.slam || r() < 0.5)) out.push(BOONS[1]);
+  if (!skills.slam) guaranteed.push(classifyBoon(BOONS[0]));
+  if (!skills.wisp && guaranteed.length < 2 && (skills.slam || r() < 0.5)) guaranteed.push(classifyBoon(BOONS[1]));
   const pool = BOONS.filter(b => b.weight > 0 && (b.stack || !taken.includes(b.id)) && (!b.needs || skills[b.needs]));
-  while (out.length < n && pool.length) {
-    const i = Math.floor(r() * pool.length);
-    out.push(pool.splice(i, 1)[0]);
-  }
-  return out;
+  return rollOrthogonalChoices(pool, r, n, guaranteed);
 }
 
 // ---------- 存檔用序列化（fmt 是函式，不能直接 JSON） ----------
