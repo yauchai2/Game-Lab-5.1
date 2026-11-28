@@ -169,7 +169,25 @@ export class UI {
     const swBtn = $('btnSwitchChar'); if (swBtn) swBtn.onclick = () => { game.audio?.sfx?.('ui'); this.returnToCharSelect?.(); };
     const qtEl = $('questTracker');
     const openJourney = () => this.openPanel(openingStep(game.meta.p) ? 'opening' : 'expedition');
+    this.toggleQuestPanel = () => {
+      if (this.panelOpen) this.closePanel?.();
+      else { game.audio?.sfx?.('ui'); openJourney(); }
+    };
     $('btnMeadowExpedition').onclick = openJourney;
+    const dockBag = $('dockBag'), dockPuzzle = $('dockPuzzle'), dockQuest = $('dockQuest');
+    if (dockBag) dockBag.onclick = () => { game.audio?.sfx?.('ui'); this.toggleInv(game, 'bag'); };
+    if (dockPuzzle) dockPuzzle.onclick = () => { game.audio?.sfx?.('ui'); if (this.puzzleOpen) this.closePuzzle?.(); else this.openPuzzle?.(); };
+    if (dockQuest) dockQuest.onclick = () => this.toggleQuestPanel();
+    this.syncCornerDock = () => {
+      dockBag?.classList.toggle('on', !!this.invOpen);
+      dockPuzzle?.classList.toggle('on', !!this.puzzleOpen);
+      dockQuest?.classList.toggle('on', !!this.panelOpen);
+      const dot = $('dockQuestDot');
+      if (dot) {
+        const hasClaimable = !!(game.meta?.p?.quests?.list?.some(q => !q.claimed && q.have >= q.need) || openingStep(game.meta?.p));
+        dot.hidden = !hasClaimable;
+      }
+    };
     this.openTouchJourney = () => {
       if (game.state !== 'play' || game.interior) return false;
       if (game.caveRun) {
