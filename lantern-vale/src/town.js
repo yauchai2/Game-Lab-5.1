@@ -305,7 +305,7 @@ function fishingNet() { const g = new THREE.Group(); g.add(M([B(0.1, 1.6, 0.1, 0
 
 // 燈谷鎮（依規劃重做）：中央廣場＋南北主街＋東西橫街；北冒險者台地、東北祭壇、西生活區、東工匠街、南碼頭、西南牧場
 export const TOWN_LAYOUT = {
-  board: [-5.2, -5.2], stash: [5.2, -5.2], mapTable: [-3.4, -11], guild: [-9, -12.5], altar: [9, -12.5],
+  board: [-5.2, -5.2], stash: [5.2, -5.2], mapTable: [-5.6, -9.8], guild: [-9, -12.5], altar: [9, -12.5],
   tavern: [-14, -5.5], home: [-14, 6.5], wardrobe: [-11.3, 9.2], well: [-9.2, 5.2],
   forge: [14, -5.5], market: [13.2, 3.4], pasture: [-12, 14.5], lighthouse: [15, 18],
 };

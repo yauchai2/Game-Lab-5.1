@@ -55,13 +55,20 @@ export class Audio {
     this.dimFilter.Q.value = 0.4;
     const sfxSoft = this.ctx.createBiquadFilter();
     sfxSoft.type = 'lowpass';
-    sfxSoft.frequency.value = 12500;
+    sfxSoft.frequency.value = 8800;
     sfxSoft.Q.value = 0.5;
+    this.stepBus = this.ctx.createGain();
+    this.stepBus.gain.value = 1;
+    const stepSoft = this.ctx.createBiquadFilter();
+    stepSoft.type = 'lowpass';
+    stepSoft.frequency.value = 3200;
+    stepSoft.Q.value = 0.5;
     const limiter = this.ctx.createDynamicsCompressor();
     limiter.threshold.value = -14;
     limiter.ratio.value = 4;
     this.musicBus.connect(this.dimFilter).connect(this.master);
     this.sfxBus.connect(sfxSoft).connect(this.master);
+    this.stepBus.connect(stepSoft).connect(this.sfxBus);
     this.master.connect(limiter).connect(this.ctx.destination);
     this.setVolumes(this.masterVol, this.musicVol, this.sfxVol);
     this.ctx.resume().catch(() => {});
@@ -77,9 +84,9 @@ export class Audio {
     this.masterVol = master; this.musicVol = music; this.sfxVol = sfx;
     if (!this.ctx) return;
     this.master.gain.value = this.muted ? 0 : master;
-    this.musicBus.gain.value = music * 0.54;
-    this.sfxBus.gain.value = sfx * 0.76;
-    if (this.localMusic) this.localMusic.volume = this.muted ? 0 : master * music * 0.54;
+    this.musicBus.gain.value = music * 0.62;
+    this.sfxBus.gain.value = sfx * 0.66;
+    if (this.localMusic) this.localMusic.volume = this.muted ? 0 : master * music * 0.62;
   }
 
   toggleMute() {
@@ -182,20 +189,20 @@ export class Audio {
     source.loop = true;
     source.loopStart = start;
     source.loopEnd = start + length;
-    source.connect(gain).connect(this.sfxBus);
+    source.connect(gain).connect(this.stepBus || this.sfxBus);
     source.onended = () => { source.disconnect(); gain.disconnect(); };
     gain.gain.setValueAtTime(0, time);
-    gain.gain.linearRampToValueAtTime(0.22, time + 0.22);
+    gain.gain.linearRampToValueAtTime(0.14, time + 0.28);
     source.start(time, start);
     this.glide = { source, gain };
   }
 
-  playClip(name, volume, rate = 1, pan = null, warning = false) {
+  playClip(name, volume, rate = 1, pan = null, warning = false, { maxDur = 0, soft = false } = {}) {
     if (!this.ctx || this.muted || this.sfxVol <= 0) return;
     if (!this.effects) {
       const requestedAt = performance.now();
       this.effectsReady?.then(() => {
-        if (this.effects && performance.now() - requestedAt < 230) this.playClip(name, volume, rate, pan, warning);
+        if (this.effects && performance.now() - requestedAt < 230) this.playClip(name, volume, rate, pan, warning, { maxDur, soft });
       });
       return;
     }
@@ -203,34 +210,42 @@ export class Audio {
     if (this.ctx.state !== 'running' || this.voices >= limit) return;
     const clip = clips[name];
     if (!clip) return;
-    const [start, length] = clip;
+    const [start, rawLength] = clip;
+    const length = maxDur > 0 ? Math.min(rawLength, maxDur) : rawLength;
     const source = this.ctx.createBufferSource();
     const gain = this.ctx.createGain();
     const now = this.ctx.currentTime;
     const safeRate = Math.max(0.94, Math.min(1.06, rate || 1));
     const playDur = Math.max(0.025, length / safeRate);
-    const fadeIn = Math.min(0.008, playDur * 0.2);
-    const fadeOut = Math.min(0.022, playDur * 0.35);
+    const fadeIn = Math.min(soft ? 0.014 : 0.008, playDur * 0.2);
+    const fadeOut = Math.min(soft ? 0.055 : 0.022, playDur * 0.42);
     source.buffer = this.effects;
     source.playbackRate.value = safeRate;
     gain.gain.setValueAtTime(0.0001, now);
     gain.gain.linearRampToValueAtTime(volume, now + fadeIn);
     gain.gain.setValueAtTime(volume, now + Math.max(fadeIn, playDur - fadeOut));
     gain.gain.linearRampToValueAtTime(0.0001, now + playDur);
+    const dest = soft && this.stepBus ? this.stepBus : this.sfxBus;
     const stereo = pan === null ? null : this.ctx.createStereoPanner?.();
     source.connect(gain);
     if (stereo) {
       stereo.pan.value = Math.max(-1, Math.min(1, pan));
-      gain.connect(stereo).connect(this.sfxBus);
-    } else gain.connect(this.sfxBus);
+      gain.connect(stereo).connect(dest);
+    } else gain.connect(dest);
     this.voices++;
     source.onended = () => { this.voices--; source.disconnect(); gain.disconnect(); stereo?.disconnect(); };
     source.start(now, start, length);
   }
 
   contact(surface, strength = 0.7, hoof = false) {
+    if (!this.ctx || this.muted || this.sfxVol <= 0) return;
+    const now = this.ctx.currentTime;
+    const minGap = strength > 0.85 ? 0.16 : 0.22;
+    if (now - (this.last._contact ?? -Infinity) < minGap) return;
+    this.last._contact = now;
     const variants = FOOTSTEPS[hoof ? 'hoof' : surface] || FOOTSTEPS.grass;
-    this.playClip(choose(variants), strength * 0.7, 0.94 + Math.random() * 0.12);
+    const vol = Math.max(0.06, Math.min(0.26, strength * 0.21));
+    this.playClip(choose(variants), vol, 0.95 + Math.random() * 0.1, null, false, { maxDur: 0.17, soft: true });
   }
 
   castAccent(theme) {

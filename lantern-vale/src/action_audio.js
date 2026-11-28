@@ -2,9 +2,9 @@
 export const WEAPON_CUES = { staff: 'staffSwing', bow: 'bowRelease', blades: 'bladeSwipe', shield: 'shieldBash' };
 
 export const FOOTSTEPS = {
-  grass: ['leaf1', 'leaf2'], stone: ['stone1', 'stone2'], wood: ['wood1', 'wood2', 'wood3'],
-  sand: ['gravel', 'sand'], water: ['water1', 'water2'], ice: ['ice1', 'ice2'],
-  mud: ['mud', 'mud2'], hoof: ['hoof1', 'hoof2'],
+  grass: ['leaf1', 'leaf2'], stone: ['stone1'], wood: ['wood1', 'wood2'],
+  sand: ['sand', 'gravel'], water: ['water1', 'water2'], ice: ['ice1', 'ice2'],
+  mud: ['mud'], hoof: ['hoof1', 'hoof2'],
 };
 
 export const CAST_ACCENTS = {
@@ -19,12 +19,12 @@ export const SFX = {
   hit: [0.58, 'hit', 'hit2'], crit: [0.80, 'crit'], hurt: [0.76, 'hurt'],
   enemyWind: [0.83, 'growl'], enemyRelease: [0.87, 'impact'], enemyCast: [0.76, 'shadow'],
   enemyDie: [0.55, 'death'], bossDie: [0.86, 'roar'], roar: [0.80, 'roar'],
-  roll: [0.6, 'cloth1', 'cloth2'], jump: [0.58, 'jump'], land: [0.50, 'land'],
-  climb: [0.43, 'gravel', 'stone2'], glide: [0.44, 'swing2'], updraft: [0.68, 'windCast'],
-  step: [0.42, 'leaf1', 'leaf2'], sprintStep: [0.59, 'leaf1', 'leaf2'],
-  mountOn: [0.64, 'mount'], mountOff: [0.49, 'cloth1'], sit: [0.37, 'cloth2'],
-  kick: [0.68, 'hit'], splash: [0.64, 'splash'], ferry: [0.63, 'ferry'],
-  rustle: [0.42, 'leaf2'], campfire: [0.50, 'fire2'], wish: [0.6, 'bell'],
+  roll: [0.34, 'cloth1', 'cloth2'], jump: [0.34, 'jump'], land: [0.28, 'land'],
+  climb: [0.22, 'gravel', 'stone1'], glide: [0.24, 'swing2'], updraft: [0.48, 'windCast'],
+  step: [0.16, 'leaf1', 'leaf2'], sprintStep: [0.21, 'leaf1', 'leaf2'],
+  mountOn: [0.48, 'mount'], mountOff: [0.32, 'cloth1'], sit: [0.24, 'cloth2'],
+  kick: [0.52, 'hit'], splash: [0.42, 'splash'], ferry: [0.48, 'ferry'],
+  rustle: [0.18, 'leaf2'], campfire: [0.38, 'fire2'], wish: [0.48, 'bell'],
   chop: [0.66, 'chop'], mine: [0.64, 'mine'], forge: [0.75, 'hammer'],
   gatherReady: [0.36, 'ui'], gatherMiss: [0.40, 'switchOff'], door: [0.53, 'door'],
   ui: [0.31, 'ui'], hover: [0.18, 'hover'], interact: [0.44, 'interact'], photo: [0.46, 'shutter'],

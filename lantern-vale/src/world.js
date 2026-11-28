@@ -635,9 +635,20 @@ export class World {
       }
       this.T = T;
     } else {
+      // 城鎮全部建築基座平地保護墊（確保 11 棟屋舍與燈塔 100% 穩固落地，絕不懸空或穿崖）
+      const townPads = opts.town ? [
+        [16.8, -5.5, 4.6], [-19, 0, 4.6], [19, 0, 4.6], [15.5, -12, 4.6], [-15.5, -12.5, 4.6],
+        [13, 10.5, 4.2], [8.8, 16.5, 4.2], [15, 18, 4.8], [-9, -12.5, 4.8], [9, -12.5, 4.5],
+        [-14, -5.5, 4.8], [-14, 6.5, 4.5],
+      ] : [];
+      const inTownPad = (x, z) => townPads.some(([px, pz, pr]) => Math.hypot(x - px, z - pz) < pr);
+      this._inTownPad = inTownPad;
       for (let j = 0; j < GW; j++) for (let i = 0; i < GW; i++) {
         const x = -this.half + i * this.res, z = -this.half + j * this.res, k = j * GW + i;
-        const rr = Math.hypot(x * ax, z * az) / R + (N.fbm(x * 0.07 + so, z * 0.07) - 0.5) * nAmp;
+        let rr = Math.hypot(x * ax, z * az) / R + (N.fbm(x * 0.07 + so, z * 0.07) - 0.5) * nAmp;
+        // 燈塔海岬與所有城鎮屋舍保護墊強制為穩固陸地
+        const onPad = opts.town && inTownPad(x, z);
+        if (onPad && rr > 0.90) rr = 0.90;
         RR[k] = rr;
         let t = rr < 1 ? 1 : 0;
         const dc = Math.hypot(x, z);
@@ -648,12 +659,12 @@ export class World {
           if (v > 0.6) t = 2;
           if (v > 0.72) t = 3;
         }
-        // 燈谷鎮：北半部環抱的橫紋岩壁（山谷港鎮），北門留缺口
-        if (t === 1 && opts.town && z < 5) {
-          const gap = Math.abs(x) < 3.8 && z < -9;
-          const rim = rr + (N.fbm(x * 0.18 + 21, z * 0.18) - 0.5) * 0.06 + Math.max(0, z) * 0.012;
-          if (!gap && rim > 0.79) t = 2;
-          if (!gap && rim > 0.88 && z < -2) t = 3;
+        // 燈谷鎮：北側外緣環抱觀景岩壁（嚴格避開中心與所有屋舍保護墊＋北門缺口）
+        if (t === 1 && opts.town && z < 4 && !onPad && dc > 21.8) {
+          const gap = Math.abs(x) < 4.5 && z < -9;
+          const rim = rr + (N.fbm(x * 0.18 + 21, z * 0.18) - 0.5) * 0.05 + Math.max(0, z) * 0.012;
+          if (!gap && rim > 0.87) t = 2;
+          if (!gap && rim > 0.93 && z < -4) t = 3;
         }
         T[k] = t;
       }
@@ -755,7 +766,7 @@ export class World {
           const k = j * GW + i;
           if (T[k] === 0) continue;
           const x = -this.half + i * this.res, z = -this.half + j * this.res;
-          if (opts.town && Math.hypot(x, z) < 19.5) continue;
+          if (opts.town && (Math.hypot(x, z) < 21.2 || this._inTownPad?.(x, z))) continue;
           let sum = H[k] * 2, wsum = 2;
           for (const nk of [k - 1, k + 1, k - GW, k + GW]) {
             if (T[nk] >= 1) { sum += H[nk]; wsum += 1; }
@@ -970,11 +981,11 @@ export class World {
         else if (!opts.cave) bushes.push({ x, y, z, s: 0.85 + r() * 0.65, ry: r() * 6 });
       } else if (t === 1 && rr < 1.0) {
         const isW = walk[k];
-        if (opts.town && Math.hypot(x, z) < 20) continue;
+        if (opts.town && (Math.hypot(x, z) < 22.2 || (Math.abs(x) < 5.5 && z > 14.5) || this._inTownPad?.(x, z))) continue;
         if (opts.raid && Math.hypot(x, z) < 8) continue;
         if (isW && (nearExitOrSpawn(x, z, 3.8) || nearPath(x, z, 1.8))) continue;
         const roll = r();
-        if (!isW && rr > 0.95) { if (opts.town && Math.abs(x) < 4.5 && z > 12) continue; if (roll < 0.22) rocks.push({ x, y: y - 0.1, z, s: 0.6 + r() * 0.85, ry: r() * 6 }); continue; }
+        if (!isW && rr > 0.95) { if (opts.town && (Math.abs(x) < 5.5 && z > 12)) continue; if (roll < 0.22) rocks.push({ x, y: y - 0.1, z, s: 0.6 + r() * 0.85, ry: r() * 6 }); continue; }
         if (roll < treeRate && !occupied(x, z, 1.3)) {
           const s = 0.8 + r() * 0.7;
           const isPine = r() < pineBias;
