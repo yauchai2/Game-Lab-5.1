@@ -98,6 +98,13 @@ const src = rel => pathToFileURL(path.resolve(__dirname, '../src', rel)).href;
   const s4 = { level: 2, allocStats: { str: 3, dex: 0, int: 0, vit: 0 }, coins: 0, shards: 0, goods: { ore: 0 }, mMats: {} };
   assert.equal(loop.recommendNextPowerSpike(s4, {}, 1).kind, 'zone_mastery', 'Surfaces active zone mastery milestone when no instant town upgrade');
 
+  const tracked = { ...s4, trackedRecipeId: 'rec_tusk_staff' };
+  const trackedGoal = loop.recommendNextPowerSpike(tracked, {}, 1);
+  assert.equal(trackedGoal.kind, 'target_farm', 'A chosen recipe takes priority over zone mastery');
+  assert.equal(trackedGoal.recipeId, 'rec_tusk_staff');
+  loop.setTrackedRecipe(tracked, null);
+  assert.equal(loop.recommendNextPowerSpike(tracked, {}, 1).kind, 'zone_mastery');
+
   const s5 = { ...zmProf, level: 5, allocStats: { str: 12, dex: 0, int: 0, vit: 0 }, coins: 0, goods: { ore: 0 }, mMats: {}, trackedRecipeId: 'rec_tusk_staff' };
   assert.equal(loop.recommendNextPowerSpike(s5, {}, 1).kind, 'target_farm', 'Falls back to target_farm once current zone is 4/4 mastered');
 

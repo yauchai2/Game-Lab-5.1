@@ -346,7 +346,7 @@ export function recommendNextPowerSpike(profile, equip = {}, currentField = 0) {
     ? currentField
     : Math.max(1, Math.min(20, Math.ceil(lv / 1.5)));
   const zm = getZoneMasterySummary(profile, targetField);
-  if (!zm.completed && zm.nextTier) {
+  if (!profile.trackedRecipeId && !zm.completed && zm.nextTier) {
     return {
       kind: 'zone_mastery',
       urgency: 75,
@@ -369,7 +369,7 @@ export function recommendNextPowerSpike(profile, equip = {}, currentField = 0) {
       urgency: 65,
       icon: '🎯',
       title: `目標打造【${farm.recipe.name}】`,
-      detail: `尚缺 ${label} ×${topMiss.count}（擊殺對應魔物享 100% 保底掉落）`,
+      detail: matDef ? `尚缺 ${label} ×${topMiss.count}，擊敗對應魔物累積保底` : `尚缺 ${label} ×${topMiss.count}`,
       progress: 0.5,
       recipeId: farm.recipe.id,
       action: 'field',

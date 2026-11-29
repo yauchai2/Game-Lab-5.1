@@ -1,0 +1,30 @@
+const assert = require('node:assert/strict');
+const { chromium } = require('playwright');
+
+(async () => {
+  const browser = await chromium.launch({ channel: process.env.LV_CHROMIUM_CHANNEL || 'chrome',
+    args: process.env.LV_SOFTWARE_GL === '0' ? [] : ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+  try {
+    const page = await browser.newPage();
+    const errors = [];
+    page.on('pageerror', error => errors.push(error.message));
+    await page.goto(process.env.LV_GAME_URL || 'http://localhost:8080/');
+    await page.locator('#btnQuickStart').click();
+    await page.waitForFunction(() => __game.state === 'play');
+    await page.evaluate(() => __game.ui.openPanel('workshop'));
+    const track = page.locator('[data-track-recipe]').first();
+    const id = await track.getAttribute('data-track-recipe');
+    await track.click();
+    assert.equal(await page.evaluate(() => __game.meta.p.trackedRecipeId), id);
+    assert.equal(await page.locator('[data-track-recipe]').first().getAttribute('aria-pressed'), 'true');
+    await page.reload();
+    await page.locator('#btnQuickStart').click();
+    await page.waitForFunction(() => __game.state === 'play');
+    assert.equal(await page.evaluate(() => __game.meta.p.trackedRecipeId), id);
+    await page.evaluate(() => __game.ui.openPanel('workshop'));
+    await page.locator('[data-track-recipe]').first().click();
+    assert.equal(await page.evaluate(() => __game.meta.p.trackedRecipeId), null);
+    assert.deepEqual(errors, []);
+    console.log('Recipe tracking persists across reload and can be cleared.');
+  } finally { await browser.close(); }
+})().catch(error => { console.error(error); process.exitCode = 1; });

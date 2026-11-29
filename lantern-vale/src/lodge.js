@@ -1,3 +1,4 @@
+import { setTrackedRecipe } from './mmo_loop.js';
 import { GOODS, craft, rememberGear, xpForNextLevel } from './frontier.js';
 import { CLASSES } from './puzzle.js';
 import { MONSTER_MATS, GEAR_RECIPES, missingRecipeCosts, craftMonsterGear } from './mmo_rpg.js';
@@ -172,6 +173,19 @@ export function buildLodge(g, body, title, kind, recipeId = null) {
         const rTitle = `${rec === preferred ? '洞窟素材配方 · ' : ''}${rec.name} · T${rec.tier} ${rName}`;
         const row = line(rTitle, `${shortage ? '還差 ' + shortage : '材料齊備'} · ${levelNote}`);
         row.dataset.recipeId = rec.id;
+        const tracking = p.trackedRecipeId === rec.id;
+        const track = document.createElement('button');
+        track.className = 'btn small';
+        track.dataset.trackRecipe = rec.id;
+        track.textContent = tracking ? '取消追蹤' : '追蹤配方';
+        track.setAttribute('aria-pressed', String(tracking));
+        track.onclick = () => {
+          setTrackedRecipe(p, tracking ? null : rec.id);
+          g.meta.save();
+          g.recalc();
+          refresh();
+        };
+        row.append(track);
         const costInfo = document.createElement('small');
         costInfo.textContent = `配方需求 ${costStr.trim()} · ${rec.desc}`;
         row.firstElementChild.append(document.createElement('br'), costInfo);
