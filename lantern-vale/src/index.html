@@ -347,7 +347,7 @@ html,body{image-rendering:pixelated;-webkit-font-smoothing:none;font-smooth:neve
 @keyframes questRewardGlow{from{box-shadow:0 0 4px #ffd85a55}to{box-shadow:0 0 10px #ffd85aaa}}
 #questTracker .qt-head{display:flex;justify-content:space-between;align-items:center;font-weight:900;color:#ffd85a;margin-bottom:3px}
 #questTracker .qt-desc{font-size:11px;color:#f4e6cc;line-height:1.35;margin-bottom:4px}
-#questTracker .qt-region{display:block;color:#9fd8ff}
+#questTracker .qt-region{display:block;color:#9fd8ff;padding-right:32px}
 #questTracker .qt-region[hidden]{display:none}
 #questTracker .qt-bar{height:7px;background:#241818;border:2px solid #2b1812;overflow:hidden}
 #questTracker .qt-fill{height:100%;width:0%;background:linear-gradient(90deg,#7fe08a,#ffd85a);transition:width .2s}
@@ -1694,6 +1694,8 @@ html{scrollbar-color:var(--cp-gold-sh) var(--cp-wood-dark);scrollbar-width:thin}
 @media (pointer:coarse){.quest-guide-controls .btn{min-height:44px}}
 .pbody .prow{gap:10px;align-items:center}
 .pbody .prow .pl{min-width:0}
+.pbody .recipe-row{flex-wrap:wrap;justify-content:flex-start}
+.pbody .recipe-row .pl{flex:1 0 100%}
 .pbody .prow .btn{max-width:55%;white-space:normal}
 #inv .inv-tabs{display:flex;flex-wrap:wrap;align-items:center;padding-right:40px;position:relative}
 #inv #btnInvClose{position:absolute;right:0;top:0;margin:0!important}

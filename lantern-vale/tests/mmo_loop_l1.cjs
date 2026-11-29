@@ -98,6 +98,28 @@ const src = rel => pathToFileURL(path.resolve(__dirname, '../src', rel)).href;
   const s4 = { level: 2, allocStats: { str: 3, dex: 0, int: 0, vit: 0 }, coins: 0, shards: 0, goods: { ore: 0 }, mMats: {} };
   assert.equal(loop.recommendNextPowerSpike(s4, {}, 1).kind, 'zone_mastery', 'Surfaces active zone mastery milestone when no instant town upgrade');
 
+  const tracked = { ...s4, trackedRecipeId: 'rec_tusk_staff' };
+  const trackedGoal = loop.recommendNextPowerSpike(tracked, {}, 1);
+  assert.equal(trackedGoal.kind, 'target_farm', 'A chosen recipe takes priority over zone mastery');
+  assert.equal(trackedGoal.recipeId, 'rec_tusk_staff');
+  assert.equal(trackedGoal.action, 'map');
+  assert.equal(trackedGoal.fieldId, 1);
+  assert.match(trackedGoal.detail, /晨光草原.*岩背野豬/);
+  assert.equal(loop.recipeMaterialSource('moth_dust').fieldId, 3);
+  assert.equal(loop.recipeMaterialSource('sky_feather').fieldId, 7);
+  assert.equal(loop.recipeMaterialSource('boss_heart').fieldId, 1);
+  assert.equal(loop.recipeMaterialSource('ore').fieldId, 1);
+  assert.match(loop.recipeMaterialSource('wood').text, /按 F 砍伐/);
+  assert.match(loop.recipeMaterialSource('coins').text, /擊敗魔物/);
+  assert.equal(loop.recipeMaterialSource('unknown'), null);
+  const coinGoal = { level: 1, coins: 0, goods: { wood: 2 }, mMats: { slime_gel: 3 }, trackedRecipeId: 'rec_t1_cloak' };
+  assert.match(loop.recommendNextPowerSpike(coinGoal, {}, 1).detail, /擊敗魔物/);
+  coinGoal.coins = 65;
+  coinGoal.goods.wood = 0;
+  assert.match(loop.recommendNextPowerSpike(coinGoal, {}, 1).detail, /按 F 砍伐/);
+  loop.setTrackedRecipe(tracked, null);
+  assert.equal(loop.recommendNextPowerSpike(tracked, {}, 1).kind, 'zone_mastery');
+
   const s5 = { ...zmProf, level: 5, allocStats: { str: 12, dex: 0, int: 0, vit: 0 }, coins: 0, goods: { ore: 0 }, mMats: {}, trackedRecipeId: 'rec_tusk_staff' };
   assert.equal(loop.recommendNextPowerSpike(s5, {}, 1).kind, 'target_farm', 'Falls back to target_farm once current zone is 4/4 mastered');
 

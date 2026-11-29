@@ -1,3 +1,4 @@
+import { setTrackedRecipe, recipeMaterialSource } from './mmo_loop.js';
 import { GOODS, craft, rememberGear, xpForNextLevel } from './frontier.js';
 import { CLASSES } from './puzzle.js';
 import { MONSTER_MATS, GEAR_RECIPES, missingRecipeCosts, craftMonsterGear } from './mmo_rpg.js';
@@ -172,9 +173,44 @@ export function buildLodge(g, body, title, kind, recipeId = null) {
         const rTitle = `${rec === preferred ? '洞窟素材配方 · ' : ''}${rec.name} · T${rec.tier} ${rName}`;
         const row = line(rTitle, `${shortage ? '還差 ' + shortage : '材料齊備'} · ${levelNote}`);
         row.dataset.recipeId = rec.id;
+        row.classList.add('recipe-row');
+        const tracking = p.trackedRecipeId === rec.id;
+        const track = document.createElement('button');
+        track.className = 'btn small';
+        track.dataset.trackRecipe = rec.id;
+        track.textContent = tracking ? '取消追蹤' : '追蹤配方';
+        track.setAttribute('aria-pressed', String(tracking));
+        track.onclick = () => {
+          setTrackedRecipe(p, tracking ? null : rec.id);
+          g.meta.save();
+          g.recalc();
+          refresh();
+        };
+        row.append(track);
+        if (tracking) for (const item of missing) {
+          const source = recipeMaterialSource(item.key);
+          if (!source) continue;
+          const find = document.createElement('button');
+          find.type = 'button';
+          find.className = 'btn small';
+          find.dataset.materialSource = item.key;
+          find.textContent = `查看${resourceLabel(item.key)}產地`;
+          find.title = source.text;
+          find.onclick = () => { g.ui.closePanel(); g.ui.openMap(source.fieldId); };
+          row.append(find);
+        }
         const costInfo = document.createElement('small');
         costInfo.textContent = `配方需求 ${costStr.trim()} · ${rec.desc}`;
         row.firstElementChild.append(document.createElement('br'), costInfo);
+        if (tracking) {
+          const tips = missing.filter(item => !MONSTER_MATS[item.key])
+            .map(item => recipeMaterialSource(item.key)?.text).filter(Boolean);
+          if (tips.length) {
+            const sourceInfo = document.createElement('small');
+            sourceInfo.textContent = tips.join(' · ');
+            row.firstElementChild.append(document.createElement('br'), sourceInfo);
+          }
+        }
         if (rec === preferred) {
           const sources = [];
           if (missing.some(({ key }) => key === 'ore')) sources.push('星紋礦可開採或向拍賣行購買');

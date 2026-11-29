@@ -231,6 +231,25 @@ export function setTrackedRecipe(profile, recipeId) {
   return rec;
 }
 
+// Source suggestions use actual field spawn rules; the meadow has mixed camps.
+export function recipeMaterialSource(key) {
+  const basicSources = {
+    wood: '在晨光草原尋找香杉木採集點，靠近後按 F 砍伐',
+    ore: '在晨光草原尋找星紋礦採集點，靠近後按 F 開採',
+    fish: '在晨光草原尋找溪銀魚採集點，靠近後按 F 垂釣',
+    coins: '在晨光草原擊敗魔物可獲得金幣',
+  };
+  if (basicSources[key]) return { fieldId: 1, text: basicSources[key], guaranteed: false };
+  const mat = MONSTER_MATS[key];
+  if (!mat) return null;
+  if (key === 'boss_heart') return { fieldId: 1, text: '擊敗區域守護獸有機會取得', guaranteed: false };
+  const meadowSpecies = ['slime', 'thorn', 'boar'];
+  const fieldId = meadowSpecies.includes(mat.from) ? 1 : FIELDS.findIndex(f => f?.beast === mat.from);
+  if (fieldId < 1) return null;
+  const names = { slime: '苔團', thorn: '棘木靈', boar: '岩背野豬', moth: '暮光蛾', skyray: '雲翼飛鰩', golem: '重岩魔像' };
+  return { fieldId, text: `在${FIELDS[fieldId].name}狩獵${names[mat.from] || '魔物'}有機會取得`, guaranteed: false };
+}
+
 export function getTargetFarmSpec(profile) {
   if (!profile) return null;
   const lv = Math.max(1, profile.level || 1);
@@ -346,7 +365,7 @@ export function recommendNextPowerSpike(profile, equip = {}, currentField = 0) {
     ? currentField
     : Math.max(1, Math.min(20, Math.ceil(lv / 1.5)));
   const zm = getZoneMasterySummary(profile, targetField);
-  if (!zm.completed && zm.nextTier) {
+  if (!profile.trackedRecipeId && !zm.completed && zm.nextTier) {
     return {
       kind: 'zone_mastery',
       urgency: 75,
@@ -361,7 +380,8 @@ export function recommendNextPowerSpike(profile, equip = {}, currentField = 0) {
 
   // Priority 5: Chase target recipe missing materials
   if (farm && !farm.ready && farm.missing.length) {
-    const topMiss = farm.missing[0];
+    const topMiss = farm.missingMats[0] || farm.missing[0];
+    const source = recipeMaterialSource(topMiss.key);
     const matDef = MONSTER_MATS[topMiss.key];
     const label = matDef ? `${matDef.icon}${matDef.name}` : topMiss.key === 'ore' ? '⛏️星紋礦' : topMiss.key === 'wood' ? '🪵香杉木' : topMiss.key === 'coins' ? '🪙金幣' : topMiss.key === 'shards' ? '💎星砂' : topMiss.key;
     return {
@@ -369,10 +389,11 @@ export function recommendNextPowerSpike(profile, equip = {}, currentField = 0) {
       urgency: 65,
       icon: '🎯',
       title: `目標打造【${farm.recipe.name}】`,
-      detail: `尚缺 ${label} ×${topMiss.count}（擊殺對應魔物享 100% 保底掉落）`,
+      detail: source ? `尚缺 ${label} ×${topMiss.count} · ${source.text}` : `尚缺 ${label} ×${topMiss.count}`,
+      fieldId: source?.fieldId || null,
       progress: 0.5,
       recipeId: farm.recipe.id,
-      action: 'field',
+      action: 'map',
     };
   }
 

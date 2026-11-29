@@ -468,7 +468,7 @@ export function bindWorldMap(game) {
   searchInput.addEventListener('compositionend', () => applySearch());
   clearSearch.onclick = () => { searchInput.value = ''; applySearch(); searchInput.focus(); };
 
-  function open() {
+  function open(fieldId = null) {
     if (dialog.open || game.state !== 'play' || game.sailing || game.ui.invOpen || game.ui.panelOpen || game.ui.setOpen || game.ui.puzzleOpen) return;
     game.keys = {}; game.mouse.l = game.mouse.r = false;
     const explored = FIELDS.filter((f, i) => f && visited(game, i)).length;
@@ -479,6 +479,8 @@ export function bindWorldMap(game) {
     overview.textContent = `探索 ${explored}/${FIELDS.length - 1}`;
     searchInput.value = '';
     chooseCurrent();
+    const requested = WORLD_REGIONS.find(r => r.kind === 'field' && r.id === fieldId);
+    if (requested) { activeLayer = requested.layer; renderAtlas(); select(requested); }
     dialog.showModal();
     dialog.scrollTop = 0;
   }

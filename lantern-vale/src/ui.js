@@ -1,5 +1,6 @@
 import { FIELDS, rememberGear, xpForNextLevel } from './frontier.js';
 import { trackerLine } from './lore.js';
+import { recommendNextPowerSpike } from './mmo_loop.js';
 import { bindTouch } from './touch.js';
 import { cleanPartyCode } from './net.js';
 import { bindWorldMap } from './worldmap.js';
@@ -44,6 +45,13 @@ const $ = id => document.getElementById(id);
 import { bindGameLayers, openTextDialog } from './ui_layers.js';
 
 const v3 = new THREE.Vector3();
+
+// Tracked crafting goals depend on inventory, which changes independently of combat stats.
+function currentPowerSpike(g) {
+  return g.meta?.p?.trackedRecipeId
+    ? recommendNextPowerSpike(g.meta.p, g.player.equip, g.field)
+    : g.player?.nextPowerSpike;
+}
 
 function showExpeditionTracker(g) {
   const profile = g.meta.p;
@@ -229,11 +237,11 @@ export class UI {
       if (showExpeditionTracker(game)) { openJourney(); return; }
       const cur = getCurrentChapter(game.meta?.p);
       if (!cur || !cur.done) {
-        const sp = game.player?.nextPowerSpike;
+        const sp = currentPowerSpike(game);
         if (sp?.action === 'char') this.toggleChar(game, 'stats', true);
         else if (sp?.action === 'workshop') this.openPanel('workshop', { recipeId: sp.recipeId || null });
         else if (sp?.action === 'forge') this.openPanel('forge');
-        else if (sp?.action === 'map') this.openMap?.();
+        else if (sp?.action === 'map') this.openMap?.(sp.fieldId || null);
         return;
       }
       const rew = claimChapterReward(game.meta.p);
@@ -1095,6 +1103,7 @@ export class UI {
     this.nums = this.nums.filter(n => n.t <= 0.85);
     if (g.state === 'title') return;
     const p = g.player, S = p.stats;
+    const currentSpike = currentPowerSpike(g);
     const st = p.statuses || {};
     if (this.status) this.status.update(g);
     $('hpText').textContent = `${Math.ceil(p.hp)}/${S.maxHp}`;
@@ -1263,7 +1272,7 @@ export class UI {
       if (showQt) {
         const curCh = getCurrentChapter(g.meta?.p);
         const showExpedition = showExpeditionTracker(g);
-        const hasSpikeAct = !!(p.nextPowerSpike && ['char', 'workshop', 'forge', 'map'].includes(p.nextPowerSpike.action));
+        const hasSpikeAct = !!(currentSpike && ['char', 'workshop', 'forge', 'map'].includes(currentSpike.action));
         qt.disabled = g.caveRun ? !(g.cleared && g.lastCaveClear) : !showExpedition && !curCh?.done && !hasSpikeAct;
         const qTi = $('qtTitle'), qDs = $('qtDesc'), qFl = $('qtFill');
         if (g.caveRun) {
@@ -1326,8 +1335,9 @@ export class UI {
     if (qr) {
       const showRegionQuest = g.state === 'play' && !g.interior && !g.photoMode && !g.caveRun && !openingStep(g.meta.p);
       const rl = showRegionQuest ? trackerLine(g.meta.p, g.field || 0) : null;
-      const sp = showRegionQuest ? p.nextPowerSpike : null;
-      const line = rl ? `🗺️ ${rl.title} · ${rl.text}` : sp ? `${sp.icon} ${sp.title} · ${sp.detail}` : null;
+      const sp = showRegionQuest ? currentSpike : null;
+      const tracked = g.meta.p.trackedRecipeId && sp?.recipeId === g.meta.p.trackedRecipeId;
+      const line = tracked ? `${sp.icon} ${sp.title} · ${sp.detail}` : rl ? `🗺️ ${rl.title} · ${rl.text}` : sp ? `${sp.icon} ${sp.title} · ${sp.detail}` : null;
       if (line && qr.textContent !== line) qr.textContent = line;
       qr.hidden = !line;
     }
