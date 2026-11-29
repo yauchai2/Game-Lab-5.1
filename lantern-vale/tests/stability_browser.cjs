@@ -174,6 +174,39 @@ const { chromium } = require('playwright');
     assert.deepEqual(wispTiming.canceled, { same: true, mana: 100, cd: 0 });
     assert.deepEqual(wispTiming.insufficient, { same: true, mana: 0, cd: 0 });
     assert.deepEqual(wispTiming.replaced, { same: true, mana: 100, cd: 0 });
+    const fallbackWispTiming = await page.evaluate(() => {
+      const g = __game, p = g.player, saved = p.hotbar, unlocked = p.skills.wisp;
+      const tick = dt => g.updateVertical(dt, { lengthSq: () => 0 });
+      const prepare = () => {
+        p.hotbar = []; p.skills.wisp = true; p.mana = 100;
+        p.cds.action = p.cds.roll = p.cds.wisp = p.roll = p.skillCds[2] = 0;
+        p.air = p.climbing = false; p.stamina = p.maxStamina; p.fsm.reset();
+      };
+      try {
+        prepare(); const original = p.wisps; g.castHotbar(2); tick(0.07);
+        const startup = { same: p.wisps === original, mana: p.mana, cd: p.cds.wisp };
+        tick(0.011); const active = { count: p.wisps.length, mana: p.mana, cd: p.cds.wisp };
+        const current = p.wisps; tick(0.2); const once = p.wisps === current;
+        prepare(); g.castHotbar(2); tick(0.03); g.tryRoll(); tick(0.1);
+        const canceled = { same: p.wisps === current, mana: p.mana, cd: p.cds.wisp };
+        prepare(); g.castHotbar(2); p.hotbar = [null, null, { def: { id: 'bolt' }, mod: {} }]; tick(0.081);
+        const replaced = { same: p.wisps === current, cd: p.cds.wisp };
+        prepare(); p.skills.wisp = false; g.castHotbar(2); tick(0.081);
+        const locked = { same: p.wisps === current, cd: p.cds.wisp };
+        prepare(); g.castHotbar(2); p.cds.wisp = 1; tick(0.081);
+        const cooling = { same: p.wisps === current, cd: p.cds.wisp };
+        return { startup, active, once, canceled, replaced, locked, cooling };
+      } finally { p.hotbar = saved; p.skills.wisp = unlocked; g.enterTown(); }
+    });
+    assert.deepEqual(fallbackWispTiming.startup, { same: true, mana: 100, cd: 0 });
+    assert.equal(fallbackWispTiming.active.count, 3);
+    assert.equal(fallbackWispTiming.active.mana, 100);
+    assert.ok(fallbackWispTiming.active.cd > 0);
+    assert.equal(fallbackWispTiming.once, true);
+    assert.deepEqual(fallbackWispTiming.canceled, { same: true, mana: 100, cd: 0 });
+    assert.deepEqual(fallbackWispTiming.replaced, { same: true, cd: 0 });
+    assert.deepEqual(fallbackWispTiming.locked, { same: true, cd: 0 });
+    assert.deepEqual(fallbackWispTiming.cooling, { same: true, cd: 1 });
     const meleeTiming = await page.evaluate(() => {
       const g = __game, p = g.player;
       const originalWeapon = g.meta.p.weapon;
