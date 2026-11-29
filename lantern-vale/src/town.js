@@ -151,41 +151,94 @@ function lampPost(seed = 0) {
   g.userData.update(0, 0);
   return g;
 }
-function planter(x, z, cols) { const parts = [part(new THREE.CylinderGeometry(0.4, 0.3, 0.45, 7), 0x9a7a5a, 0, 0.22, 0), part(new THREE.SphereGeometry(0.42, 6, 4), 0x4f9a4a, 0, 0.62, 0)]; cols.forEach((c, i) => parts.push(part(new THREE.IcosahedronGeometry(0.12, 0), c, Math.cos(i * 2.1) * 0.3, 0.9 + (i % 2) * 0.05, Math.sin(i * 2.1) * 0.3))); const g = new THREE.Group(); g.add(M(parts)); return g; }
+function planter(x, z, cols) {
+  const parts = [
+    part(new THREE.CylinderGeometry(0.46, 0.34, 0.46, 8), 0xc2784e, 0, 0.23, 0),
+    part(new THREE.TorusGeometry(0.45, 0.055, 5, 10), 0xd98f62, 0, 0.45, 0, Math.PI / 2, 0, 0),
+    part(new THREE.SphereGeometry(0.46, 7, 5), 0x4ca248, 0, 0.66, 0),
+    part(new THREE.SphereGeometry(0.32, 6, 4), 0x62b858, 0.2, 0.76, 0.12),
+  ];
+  for (let i = 0; i < 6; i++) {
+    const a = (i / 6) * Math.PI * 2;
+    parts.push(part(new THREE.IcosahedronGeometry(0.11, 0), cols[i % cols.length], Math.cos(a) * 0.32, 0.88 + (i % 2) * 0.09, Math.sin(a) * 0.32));
+  }
+  const g = new THREE.Group(); g.add(M(parts)); return g;
+}
 function cypress(s = 1) { const g = new THREE.Group(); g.add(M([part(new THREE.CylinderGeometry(0.1, 0.14, 0.5, 5), 0x6b4530, 0, 0.25, 0), part(new THREE.ConeGeometry(0.62, 2.4, 6), 0x3f8a4f, 0, 1.6, 0), part(new THREE.ConeGeometry(0.46, 1.4, 6), 0x4e9a58, 0, 2.5, 0)], { wind: [0.22, 0.5, 2.2] })); g.scale.setScalar(s); return g; }
 function blossom(col = 0xf59ac0) { const g = new THREE.Group(); g.add(M([part(new THREE.CylinderGeometry(0.16, 0.24, 1.6, 6), 0x6b4530, 0, 0.8, 0), part(new THREE.IcosahedronGeometry(1.15, 1), col, 0, 2.2, 0), part(new THREE.IcosahedronGeometry(0.8, 1), new THREE.Color(col).offsetHSL(0, 0, 0.06).getHex(), 0.7, 2.7, 0.3), part(new THREE.IcosahedronGeometry(0.7, 1), new THREE.Color(col).offsetHSL(0, 0, -0.05).getHex(), -0.7, 2.0, -0.3)], { wind: [0.24, 1.2, 2.0] })); return g; }
 function banner(col) { const g = new THREE.Group(); g.add(M([part(new THREE.CylinderGeometry(0.06, 0.08, 3.4, 5), 0x3a3a44, 0, 1.7, 0), B(1.1, 0.06, 0.06, 0x3a3a44, 0.5, 3.2, 0), B(0.8, 1.9, 0.05, col, 0.5, 2.2, 0), B(0.5, 0.5, 0.06, 0xf2c04a, 0.5, 2.5, 0.01), B(0.8, 0.14, 0.06, 0xf2c04a, 0.5, 1.3, 0.01)])); return g; }
 function statue() { const g = new THREE.Group(); g.add(M([B(1.3, 0.5, 1.3, 0xcfc8bc, 0, 0.25, 0), B(0.9, 0.7, 0.9, 0xdcd5c8, 0, 0.85, 0), part(new THREE.CylinderGeometry(0.28, 0.4, 1.2, 6), 0xece6da, 0, 1.8, 0), part(new THREE.SphereGeometry(0.28, 6, 5), 0xece6da, 0, 2.6, 0), B(0.9, 0.8, 0.08, 0xf4efe6, -0.6, 2.2, -0.2, 0, 0.4, 0.5), B(0.9, 0.8, 0.08, 0xf4efe6, 0.6, 2.2, -0.2, 0, -0.4, -0.5)])); return g; }
 function well() { const g = new THREE.Group(); g.add(M([part(new THREE.CylinderGeometry(0.85, 0.9, 0.8, 9), 0xb0a89a, 0, 0.4, 0), part(new THREE.CylinderGeometry(0.62, 0.62, 0.82, 9), 0x4aa8d8, 0, 0.42, 0), B(0.12, 2.0, 0.12, 0x6a4a32, -0.85, 1.4, 0), B(0.12, 2.0, 0.12, 0x6a4a32, 0.85, 1.4, 0), B(2.2, 0.12, 1.2, 0xb8452f, 0, 2.5, 0, 0, 0, 0), B(1.2, 0.1, 1.2, 0xb8452f, -0.5, 2.7, 0, 0, 0, 0.4)])); return g; }
 function bridge(len = 3.2) { const g = new THREE.Group(), p = []; for (let k = 0; k < 9; k++) p.push(B(1.4, 0.1, len / 9 - 0.03, k % 2 ? 0xb88a50 : 0xa8744a, 0, 0.35, -len / 2 + (k + 0.5) * len / 9)); for (const s of [-1, 1]) p.push(B(0.1, 0.5, len, 0x6a4a32, s * 0.7, 0.65, 0), B(0.12, 0.7, 0.12, 0x4a3a32, s * 0.7, 0.45, -len / 2), B(0.12, 0.7, 0.12, 0x4a3a32, s * 0.7, 0.45, len / 2)); g.add(M(p)); return g; }
-function stall(awning) { const g = new THREE.Group(), p = [B(2.4, 0.8, 1.0, 0x8a5a3b, 0, 0.4, 0), B(0.1, 2.0, 0.1, 0x6a4a32, -1.1, 1.0, -0.5), B(0.1, 2.0, 0.1, 0x6a4a32, 1.1, 1.0, -0.5), B(0.1, 1.7, 0.1, 0x6a4a32, -1.1, 0.85, 0.55), B(0.1, 1.7, 0.1, 0x6a4a32, 1.1, 0.85, 0.55)];
-  for (let k = 0; k < 6; k++) p.push(B(0.46, 0.08, 1.8, k % 2 ? 0xfff6e2 : awning, -1.15 + k * 0.46, 1.95 - 0.04, 0, 0.22, 0, 0));
-  const cols = [0xe0453a, 0xf4c542, 0x86bd3f, 0xff9a3a]; for (let k = 0; k < 7; k++) p.push(part(new THREE.IcosahedronGeometry(0.14, 0), cols[k % 4], -0.9 + k * 0.3, 0.9, 0.05)); p.push(barrel(1.7, 0.2), crate(-1.7, 0.1, 0.5)); g.add(M(p)); return g; }
+function stall(awning) {
+  const g = new THREE.Group(), p = [
+    B(2.5, 0.08, 1.35, 0xc8bca4, 0, 0.04, 0),
+    B(2.4, 0.78, 1.0, 0x8f5d3c, 0, 0.43, 0),
+    B(2.52, 0.1, 1.12, 0xb68252, 0, 0.84, 0),
+    B(0.1, 2.05, 0.1, 0x6a4a32, -1.12, 1.05, -0.48), B(0.1, 2.05, 0.1, 0x6a4a32, 1.12, 1.05, -0.48),
+    B(0.1, 1.75, 0.1, 0x6a4a32, -1.12, 0.9, 0.52), B(0.1, 1.75, 0.1, 0x6a4a32, 1.12, 0.9, 0.52),
+  ];
+  for (let k = 0; k < 6; k++) {
+    const col = k % 2 ? 0xfff6e2 : awning;
+    p.push(B(0.46, 0.08, 1.85, col, -1.15 + k * 0.46, 1.98, 0, 0.22, 0, 0));
+    p.push(B(0.44, 0.18, 0.05, col, -1.15 + k * 0.46, 1.72, 0.86));
+  }
+  const cols = [0xe85042, 0xf6c948, 0x7bc84c, 0xff9a3a, 0xd278e8];
+  for (let k = 0; k < 7; k++) p.push(part(new THREE.IcosahedronGeometry(0.15, 0), cols[k % cols.length], -0.9 + k * 0.3, 0.98, 0.05));
+  p.push(barrel(1.65, 0.2), crate(-1.65, 0.1, 0.52));
+  g.add(M(p));
+  const lamp = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.2, 0.16), new THREE.MeshBasicMaterial({ color: 0xffe488 }));
+  lamp.position.set(0, 1.62, 0.62); lamp.userData.noNormal = true; g.add(lamp);
+  return g;
+}
 
 
-// ---- 互動設施：任務布告欄、鐵匠鋪（鐵砧＋爐火）、地圖桌 ----
+// ---- 互動設施：任務布告欄、鐵匠鋪（鐵砧＋爐火＋淬火桶）、地圖桌、公共倉庫寶箱 ----
 export function buildBoard() {
   const g = new THREE.Group(), P = [];
-  P.push(B(0.2, 2.4, 0.2, 0x6a4a30, -0.9, 1.2, 0), B(0.2, 2.4, 0.2, 0x6a4a30, 0.9, 1.2, 0));
-  P.push(B(2.2, 1.3, 0.14, 0xa8794a, 0, 1.55, 0), B(2.4, 0.14, 0.3, 0x7a5436, 0, 2.5, 0));
-  [[-0.55, 1.8, 0xfff1d0], [0.1, 1.6, 0xffe0a0], [0.6, 1.9, 0xf6d6d6], [-0.2, 1.3, 0xd8ecc8], [0.62, 1.35, 0xfff1d0]].forEach(([x, y, c], i) => P.push(B(0.42, 0.52, 0.03, c, x, y, 0.09, 0, 0, (i - 2) * 0.07), B(0.06, 0.06, 0.04, 0xd8402a, x, y + 0.2, 0.12)));
-  g.add(M(P)); g.userData.top = 3.0; return g;
+  P.push(B(2.5, 0.1, 0.9, 0xcabfa8, 0, 0.05, 0));
+  P.push(B(0.2, 2.5, 0.2, 0x6a4a30, -0.95, 1.28, 0), B(0.2, 2.5, 0.2, 0x6a4a30, 0.95, 1.28, 0));
+  P.push(B(2.2, 1.32, 0.14, 0xb07f4e, 0, 1.56, 0), B(2.36, 0.12, 0.22, 0x5c3c24, 0, 2.26, 0), B(2.36, 0.12, 0.22, 0x5c3c24, 0, 0.88, 0));
+  P.push(B(2.65, 0.12, 0.68, 0xb84832, 0, 2.66, 0.22, 0.35, 0, 0), B(2.65, 0.12, 0.68, 0x9c3b28, 0, 2.66, -0.22, -0.35, 0, 0));
+  [[-0.58, 1.82, 0xfff3d4], [0.08, 1.64, 0xffe4a4], [0.62, 1.88, 0xf8d8d8], [-0.24, 1.32, 0xd8f0c8], [0.58, 1.36, 0xfff3d4]].forEach(([x, y, c], i) => P.push(B(0.42, 0.52, 0.03, c, x, y, 0.09, 0, 0, (i - 2) * 0.07), B(0.06, 0.06, 0.04, 0xd8402a, x, y + 0.2, 0.12)));
+  g.add(M(P)); g.userData.top = 3.1; return g;
 }
 export function buildForge() {
-  const g = new THREE.Group(), P = [], A = [];
-  P.push(B(2.4, 0.9, 1.4, 0x9a9488, 0, 0.45, 0), B(2.0, 0.12, 1.1, 0x6a645a, 0, 0.96, 0));
-  P.push(B(0.9, 0.7, 0.9, 0x6a4a30, -0.6, 1.3, 0, 0, 0.3, 0), B(0.8, 0.12, 0.5, 0x45403a, 0.55, 1.08, 0), B(0.5, 0.18, 0.34, 0x45403a, 0.55, 0.92 + 0.3, 0), B(0.25, 0.22, 0.25, 0x45403a, 0.55, 1.28, 0));
-  P.push(B(0.3, 2.6, 0.3, 0x8a847a, 1.1, 1.3, -0.5), B(0.34, 0.2, 0.34, 0x5a544a, 1.1, 2.6, -0.5));
+  const g = new THREE.Group(), P = [];
+  P.push(B(2.85, 0.12, 1.85, 0xb4ab9c, 0, 0.06, 0));
+  P.push(B(1.15, 0.88, 1.15, 0x7e7870, -0.62, 0.54, 0), B(1.26, 0.14, 1.26, 0x5a554e, -0.62, 1.02, 0));
+  P.push(B(0.84, 0.16, 0.44, 0x3b3836, 0.52, 1.02, 0.15), B(0.46, 0.26, 0.34, 0x4a4642, 0.52, 0.82, 0.15), B(0.68, 0.54, 0.54, 0x6e4a30, 0.52, 0.38, 0.15));
+  // 淬火水桶（裝滿清水）
+  P.push(part(new THREE.CylinderGeometry(0.32, 0.28, 0.62, 8), 0x855636, 0.56, 0.42, -0.52), part(new THREE.CylinderGeometry(0.27, 0.27, 0.05, 8), 0x46c8ec, 0.56, 0.72, -0.52));
   g.add(M(P));
-  const coal = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.12, 0.6), new THREE.MeshBasicMaterial({ color: 0xff7a30 })); coal.position.set(-0.6, 1.66, 0); coal.userData.noNormal = true; g.add(coal); g.userData.coal = coal;
-  g.userData.top = 3.0; return g;
+  const coal = new THREE.Mesh(new THREE.BoxGeometry(0.82, 0.16, 0.82), new THREE.MeshBasicMaterial({ color: 0xff7828 }));
+  coal.position.set(-0.62, 1.12, 0); coal.userData.noNormal = true; g.add(coal); g.userData.coal = coal;
+  g.userData.top = 2.6; return g;
 }
 export function buildMapTable() {
   const g = new THREE.Group(), P = [];
-  P.push(B(2.2, 0.14, 1.5, 0x9a6a42, 0, 1.0, 0));
-  for (const x of [-0.95, 0.95]) for (const z of [-0.6, 0.6]) P.push(B(0.14, 1.0, 0.14, 0x6a4a30, x, 0.5, z));
-  P.push(B(1.7, 0.03, 1.1, 0xf3e2c0, 0, 1.09, 0), B(0.9, 0.03, 0.05, 0xc0402a, 0.1, 1.11, 0.1, 0, 0.5, 0), B(0.05, 0.03, 0.7, 0x3a7aa8, -0.4, 1.11, -0.05, 0, 0.2, 0), B(0.18, 0.18, 0.18, 0xd8402a, 0.5, 1.2, -0.3));
-  g.add(M(P)); g.userData.top = 2.0; return g;
+  P.push(B(2.6, 0.1, 1.9, 0xcabfa8, 0, 0.05, 0));
+  P.push(B(2.2, 0.14, 1.5, 0x9c6c42, 0, 1.02, 0));
+  for (const x of [-0.95, 0.95]) for (const z of [-0.6, 0.6]) P.push(B(0.14, 1.0, 0.14, 0x6a4a30, x, 0.52, z));
+  P.push(B(1.75, 0.03, 1.15, 0xf6e6c4, 0, 1.11, 0), B(0.9, 0.03, 0.05, 0xc0402a, 0.1, 1.13, 0.1, 0, 0.5, 0), B(0.05, 0.03, 0.7, 0x3a7aa8, -0.4, 1.13, -0.05, 0, 0.2, 0), B(0.18, 0.18, 0.18, 0xd8402a, 0.5, 1.22, -0.3));
+  P.push(part(new THREE.CylinderGeometry(0.06, 0.06, 0.62, 6), 0xf3e4c2, -0.78, 1.16, 0.42, 0, 0, Math.PI / 2));
+  g.add(M(P));
+  const lamp = new THREE.Mesh(new THREE.OctahedronGeometry(0.12, 0), new THREE.MeshBasicMaterial({ color: 0xffe480 }));
+  lamp.position.set(0.84, 1.24, 0.48); lamp.userData.noNormal = true; g.add(lamp);
+  g.userData.top = 2.1; return g;
+}
+export function buildStashChest() {
+  const g = new THREE.Group(), P = [];
+  P.push(B(1.55, 0.12, 1.15, 0xc2b7a2, 0, 0.06, 0));
+  P.push(B(1.22, 0.56, 0.82, 0x8f5630, 0, 0.4, 0));
+  P.push(part(new THREE.CylinderGeometry(0.41, 0.41, 1.22, 8, 1, false, 0, Math.PI), 0xa4663a, 0, 0.68, 0, 0, 0, Math.PI / 2));
+  for (const sx of [-0.46, 0.46]) {
+    P.push(B(0.1, 0.62, 0.86, 0x4a4648, sx, 0.42, 0));
+    P.push(part(new THREE.CylinderGeometry(0.43, 0.43, 0.1, 8, 1, false, 0, Math.PI), 0x4a4648, sx, 0.68, 0, 0, 0, Math.PI / 2));
+  }
+  P.push(B(0.22, 0.24, 0.08, 0xf2c94c, 0, 0.62, 0.43));
+  g.add(M(P));
+  return g;
 }
 export function buildGuildKiosk() {
   const g = new THREE.Group(), P = [];
@@ -215,13 +268,14 @@ export function buildAwakenAltar() {
 }
 export function buildWardrobe() {
   const g = new THREE.Group(), P = [];
-  // 精緻裁縫試衣亭：弧頂暖木衣櫃＋湛藍穿衣鏡＋吊掛披風＋金邊飾條
-  P.push(B(1.45, 0.16, 0.88, 0x6e452a, 0, 0.08, 0));
-  P.push(B(1.32, 1.95, 0.72, 0x9a6440, 0, 1.1, 0), B(1.52, 0.18, 0.9, 0x6e452a, 0, 2.12, 0));
-  P.push(B(1.12, 0.16, 0.78, 0xd85842, 0, 2.28, 0));
-  P.push(B(0.62, 1.32, 0.08, 0x8fdcf8, -0.14, 1.16, 0.36), B(0.7, 1.4, 0.05, 0xf2c95e, -0.14, 1.16, 0.35));
-  P.push(B(0.08, 0.24, 0.08, 0xffd24a, 0.38, 1.08, 0.38));
-  P.push(B(0.45, 0.82, 0.08, 0xd9483b, 0.84, 1.25, 0, 0, 0, -0.08), B(0.32, 0.06, 0.06, 0x6e452a, 0.76, 1.66, 0));
+  // 精緻裁縫試衣亭：石板踏墊＋暖木衣櫃＋雙斜瓦頂＋湛藍穿衣鏡＋吊掛披風
+  P.push(B(1.95, 0.1, 1.35, 0xcabfa8, 0, 0.05, 0.12));
+  P.push(B(1.48, 0.16, 0.88, 0x6e452a, 0, 0.16, 0));
+  P.push(B(1.34, 1.92, 0.72, 0xa26c46, 0, 1.16, 0), B(1.56, 0.16, 0.94, 0x6e452a, 0, 2.14, 0));
+  P.push(B(1.68, 0.12, 0.7, 0xd85842, 0, 2.38, 0.22, 0.32, 0, 0), B(1.68, 0.12, 0.7, 0xb84632, 0, 2.38, -0.22, -0.32, 0, 0));
+  P.push(B(0.62, 1.32, 0.08, 0x94e2ff, -0.14, 1.22, 0.36), B(0.72, 1.42, 0.05, 0xf4ce62, -0.14, 1.22, 0.35));
+  P.push(B(0.08, 0.24, 0.08, 0xffd24a, 0.38, 1.14, 0.38));
+  P.push(B(0.45, 0.82, 0.08, 0xd9483b, 0.84, 1.3, 0, 0, 0, -0.08), B(0.32, 0.06, 0.06, 0x6e452a, 0.76, 1.72, 0));
   g.add(M(P));
   return g;
 }
@@ -349,21 +403,36 @@ export function buildTownScenery({ gh, rng }) {
     attachLandmarkGlb(holder, key, fb, { emissive: 0x3c342a, emissiveIntensity: 0.34, yOffset: -0.1, ...opts });
     return holder;
   };
-  // ---- 北：冒險者台地（4137 公會鐘樓大廳） ----
-  placeGlb('bell_tower', buildGuildHall(), L.guild[0], L.guild[1], PX, 0, { scale: 1.05 }); boxObs(L.guild[0], L.guild[1], 4.8, 6.0);
+  // ---- 北：冒險者台地（4137 公會鐘樓大廳，暖光提亮木石紋理） ----
+  placeGlb('bell_tower', buildGuildHall(), L.guild[0], L.guild[1], PX, 0, { scale: 1.05, emissive: 0x4e4234, emissiveIntensity: 0.44 }); boxObs(L.guild[0], L.guild[1], 4.8, 6.0);
   place(banner(0xe0553c), -3.0, -17.2, 0, 0.3); place(banner(0xe0553c), 4.0, -17.2, Math.PI, 0.3);
   // ---- 東北：祭壇石台 ----
   place(altarStage(), L.altar[0], L.altar[1], 0, 0);
   for (const [x, z] of [[-1.8, -1.8], [1.8, -1.8], [-1.8, 1.8], [1.8, 1.8]]) obstacles.push({ x: L.altar[0] + x, z: L.altar[1] + z, r: 0.35, h: 0 });
-  // ---- 西：生活區（4137 奇幻酒館主屋＋古石水井） ----
+  // ---- 西：生活區（4137 奇幻酒館主屋＋古石水井石板基座） ----
   placeGlb('cottage_b', buildTavern(), L.tavern[0], L.tavern[1], PX, 0, { scale: 1.25 }); boxObs(L.tavern[0], L.tavern[1], 4.6, 6.4);
   place(buildTable(0xe0553c), -10.2, -8.6, 0, 1.0); place(buildTable(0x58a0e0), -10.0, -3.1, 0, 1.0);
-  placeGlb('town_well', well(), L.well[0], L.well[1], 0, 1.1, { scale: 1.0 });
-  const bed = (x, z, w, d) => { const p = [B(w, 0.22, d, 0xb0a89a, x, 0.11, z), B(w - 0.3, 0.26, d - 0.3, 0x6a8f3a, x, 0.13, z)]; for (let k = 0; k < 30; k++) p.push(part(new THREE.IcosahedronGeometry(0.08 + r() * 0.05, 0), [0xfff1f4, 0xffffff, 0xffe27a, 0xffb3c9][(r() * 4) | 0], x + (r() - .5) * (w - 0.6), 0.34, z + (r() - .5) * (d - 0.6))); const m = M(p); m.position.y = gh(x, z); g.add(m); boxObs(x, z, w, d); };
+  place(M([part(new THREE.CylinderGeometry(1.55, 1.65, 0.08, 10), 0xd4c9b4, 0, 0.04, 0)]), L.well[0], L.well[1], 0, 0);
+  placeGlb('town_well', well(), L.well[0], L.well[1], 0, 1.1, { scale: 1.0, emissive: 0x4c4034, emissiveIntensity: 0.44 });
+  const bed = (x, z, w, d) => {
+    const p = [
+      B(w + 0.14, 0.24, d + 0.14, 0xd4b892, x, 0.12, z),
+      B(w - 0.18, 0.28, d - 0.18, 0x5c9a3c, x, 0.15, z),
+    ];
+    const bushes = Math.max(4, Math.round(w * d * 1.1));
+    for (let b = 0; b < bushes; b++) {
+      p.push(part(new THREE.IcosahedronGeometry(0.24 + r() * 0.1, 0), b % 2 ? 0x4ea044 : 0x62b44e, x + (r() - 0.5) * (w - 0.5), 0.32, z + (r() - 0.5) * (d - 0.5)));
+    }
+    const fcols = [0xff86aa, 0xfff4f6, 0xffe066, 0xffb3c9, 0xb896ff];
+    for (let k = 0; k < 38; k++) {
+      p.push(part(new THREE.IcosahedronGeometry(0.09 + r() * 0.05, 0), fcols[(r() * fcols.length) | 0], x + (r() - 0.5) * (w - 0.45), 0.42 + r() * 0.08, z + (r() - 0.5) * (d - 0.45)));
+    }
+    const m = M(p); m.position.y = gh(x, z); g.add(m); boxObs(x, z, w, d);
+  };
   bed(-14.6, 10.6, 3.2, 1.4); bed(-4.2, 10, 1.6, 3.2); bed(4.2, 10, 1.6, 3.2);
   place(picketFence(4.4), -14.2, 3.4, 0, 0); boxObs(-14.2, 3.4, 4.4, 0.3);
   // ---- 東：工匠街（4137 正牌鐵匠工坊主屋） ----
-  placeGlb('town_blacksmith', buildCottage(0xe0553c, 0xf6ebd0, 4.2, 3.4, 1), 16.8, -5.5, -PX, 0, { scale: 1.05 }); boxObs(16.8, -5.5, 3.6, 4.4);
+  placeGlb('town_blacksmith', buildCottage(0xe0553c, 0xf6ebd0, 4.2, 3.4, 1), 16.8, -5.5, -PX, 0, { scale: 1.05, emissive: 0x48382c, emissiveIntensity: 0.4 }); boxObs(16.8, -5.5, 3.6, 4.4);
   [[11.6, 4.6, 0xe0553c], [14.8, 4.6, 0x58a0e0]].forEach(([x, z, c]) => place(stall(c), x, z, Math.PI, 1.4));
   place(crates(), 16.6, 3.2, 0.4, 0.9);
   // ---- 民宅：街道兩端與邊緣，多元 4137 低面木屋群（每一棟皆設有可推門進入的專屬室內） ----
@@ -386,8 +455,14 @@ export function buildTownScenery({ gh, rng }) {
   placeGlb('pirate_boat', null, -8.5, 22.8, 0.4, 0, { scale: 0.9, yOffset: -0.25, emissive: 0x48382c, emissiveIntensity: 0.38 });
   place(crates(), -4.4, 17.4, 0.2, 0.9); place(fishingNet(), -5.6, 15.2, 0.3, 0.6);
   placeGlb('lighthouse', lighthouse(), L.lighthouse[0], L.lighthouse[1], -0.4, 2.2, { scale: 0.85, emissive: 0x5c5246, emissiveIntensity: 0.48 });
-  // ---- 西南：牧場 ----
+  // ---- 西南：牧場（圍欄＋牧羊飲水槽＋金黃乾草堆） ----
   place(fenceRing(3.4), L.pasture[0], L.pasture[1], 0, 0);
+  place(M([
+    B(1.15, 0.36, 0.56, 0x855636, 0, 0.18, 0),
+    B(0.98, 0.06, 0.42, 0x46c8ec, 0, 0.36, 0),
+    part(new THREE.CylinderGeometry(0.42, 0.42, 0.68, 8), 0xe6be54, 1.25, 0.34, -0.4, 0, 0.4, Math.PI / 2),
+    part(new THREE.CylinderGeometry(0.36, 0.36, 0.62, 8), 0xf0ca62, 1.45, 0.31, 0.25, 0, -0.3, Math.PI / 2),
+  ]), L.pasture[0] - 1.35, L.pasture[1] - 1.35, 0.4, 0);
   for (let i = 0; i < 22; i++) { if (i === 5 || i === 6) continue; const a = i / 22 * 6.283; obstacles.push({ x: L.pasture[0] + Math.cos(a) * 3.4, z: L.pasture[1] + Math.sin(a) * 3.4, r: 0.3, h: 0 }); }
   // ---- 街燈：沿主街與橫街，兩側對稱（黃昏／夜晚自動點亮並浮現光暈與流螢） ----
   const lamps = [];
@@ -402,9 +477,13 @@ export function buildTownScenery({ gh, rng }) {
     { x: L.lighthouse[0] - 2.3, z: L.lighthouse[1] - 1.4, kind: 'enter_lighthouse', label: '推門登上天文燈塔內部（室內）', top: 2.8 },
   );
   [[-5.6, 3.4], [5.6, 3.4], [-3.4, 5.6], [3.4, 5.6]].forEach(([x, z]) => { const ry = faceCenter(x, z); place(bench(), x, z, ry, 0.65); spots.push({ x, z, kind: 'sit', label: '坐下休憩（回復生命與法力）', top: 1.5, facing: ry }); });
-  [[-6.6, -2.4], [6.6, -2.4]].forEach(([x, z], i) => place(planter(0, 0, i ? [0xffd45a, 0xff8fb0] : [0xff8fb0, 0xffffff]), x, z, 0, 0.5));
+  [[-6.6, -2.4], [6.6, -2.4], [-6.6, 2.4], [6.6, 2.4]].forEach(([x, z], i) => place(planter(0, 0, i % 2 ? [0xffd45a, 0xff8fb0, 0xffffff] : [0xff8fb0, 0xffffff, 0xb896ff]), x, z, 0, 0.5));
   spots.push({ x: L.well[0], z: L.well[1], kind: 'well_drink', label: '汲取甘泉（補滿蜜藥瓶）', top: 2.3 });
-  spots.push({ x: 0, z: 0, kind: 'fountain_wish', label: '許願噴泉（投 1 金幣獲得祝福）', top: 2.5 });
+  spots.push(
+    { x: 0, z: 0, kind: 'fountain_wish', label: '許願噴泉（投 1 金幣獲得祝福）', top: 2.5 },
+    { x: 0, z: 3.65, kind: 'fountain_wish', label: '許願噴泉（投 1 金幣獲得祝福）', top: 2.5 },
+    { x: 0, z: -3.65, kind: 'fountain_wish', label: '許願噴泉（投 1 金幣獲得祝福）', top: 2.5 },
+  );
   // ---- 植被：只在外圍與岩壁上（圓潤闊葉樹為主，柏樹當背景，2 棵櫻花點綴） ----
   [[-20.5, -6], [-21, 6], [20.5, -7], [21, 6.5], [-17.5, 10.5], [17.5, 12.5], [-8, -17.5], [8.5, -18], [-12.5, -16.5], [13, -16.5], [-19, 13]].forEach(([x, z], i) => place(roundTree(1.0 + (i % 3) * 0.15), x, z, i, 0.6));
   [[-5.5, -20.5], [5.5, -20.5], [-10, -20], [10.5, -20], [-15, -18.5], [16, -18.5], [-22, -1], [22.5, 0.5]].forEach(([x, z], i) => place(cypress(1.3 + (i % 3) * 0.25), x, z, 0, 0.45));

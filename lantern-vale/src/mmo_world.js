@@ -414,12 +414,35 @@ export const SIM_ADVENTURER_POOL = [
 ];
 
 const TOWN_HUBS = [
-  { label: '噴泉廣場閒聊', x: 0,    z: 2.5,  r: 4.2 },
+  { label: '噴泉廣場閒聊', x: 0,    z: 5.5,  r: 2.2 },
   { label: '鐵匠鋪強化裝備', x: 10.2, z: -6.8, r: 2.8, forge: true },
   { label: '公會大廳接懸賞', x: -8.2, z: -2.2, r: 3.0 },
   { label: '拍賣行逛攤位', x: 8.5,  z: 4.6,  r: 3.0 },
   { label: '南碼頭看海等船', x: 0,    z: 21.5, r: 2.4 },
 ];
+
+function keepOutOfTownObstacles(g, x, z, pad = 0.45) {
+  if (!g || g.field) return { x, z };
+  let ox = x, oz = z;
+  if (g.depth === -1) {
+    const fd = Math.hypot(ox, oz);
+    const minR = 4.05;
+    if (fd < minR) {
+      const ang = fd > 0.01 ? Math.atan2(oz, ox) : Math.PI * 0.5;
+      ox = Math.cos(ang) * minR;
+      oz = Math.sin(ang) * minR;
+    }
+  }
+  for (const o of g.world?.obstacles || []) {
+    if ((o.h || 0) > 1.2) continue;
+    const dx = ox - o.x, dz = oz - o.z, d = Math.hypot(dx, dz), m = o.r + pad;
+    if (d < m && d > 0.001) {
+      ox = o.x + (dx / d) * m;
+      oz = o.z + (dz / d) * m;
+    }
+  }
+  return { x: ox, z: oz };
+}
 
 export const SIM_FIELD_TASKS = [
   { id: 'hunt',          icon: '⚔️', name: '討伐魔物懸賞', need: 6 },
@@ -586,8 +609,8 @@ export function spawnSimAdventurers(g) {
     const ang = (i / Math.max(1, count)) * Math.PI * 2 + 0.45;
     let sx = 0, sz = 0;
     if (!g.field) {
-      sx = hub.x + Math.cos(ang) * (1.2 + (i % 3) * 0.9);
-      sz = hub.z + Math.sin(ang) * (1.2 + (i % 3) * 0.9);
+      const p0 = keepOutOfTownObstacles(g, hub.x + Math.cos(ang) * (1.2 + (i % 3) * 0.9), hub.z + Math.sin(ang) * (1.2 + (i % 3) * 0.9));
+      sx = p0.x; sz = p0.z;
     } else if (i < 5) {
       // 抵達時可在入口附近遇到冒險者，其餘人在全區活動。
       const pt = pickRandomFieldLand(g, g.player?.pos || { x: 0, z: 0 }, 5, 11);
@@ -913,8 +936,8 @@ export function tickSimAdventurers(g, dt) {
             const hub = TOWN_HUBS[a.hubIdx >= 0 ? a.hubIdx : 0];
             a.activity = hub.label;
             const ang = Math.random() * Math.PI * 2, rad = 0.8 + Math.random() * hub.r;
-            const nx = hub.x + Math.cos(ang) * rad, nz = hub.z + Math.sin(ang) * rad;
-            if (g.world.isLand(nx, nz)) { a.tx = nx; a.tz = nz; }
+            const pt = keepOutOfTownObstacles(g, hub.x + Math.cos(ang) * rad, hub.z + Math.sin(ang) * rad);
+            if (g.world.isLand(pt.x, pt.z)) { a.tx = pt.x; a.tz = pt.z; }
           } else {
             const pt = pickRandomFieldLand(g, { x: a.x, z: a.z }, 8, 26);
             a.tx = pt.x; a.tz = pt.z;
@@ -922,7 +945,8 @@ export function tickSimAdventurers(g, dt) {
         }
       } else {
         const nx = a.x + (dx / d) * 3.4 * stepDt, nz = a.z + (dz / d) * 3.4 * stepDt;
-        if (g.world.isLand(nx, nz)) { a.x = nx; a.z = nz; a.f = Math.atan2(dx, dz); moving = true; }
+        const adj = !g.field ? keepOutOfTownObstacles(g, nx, nz) : { x: nx, z: nz };
+        if (g.world.isLand(adj.x, adj.z)) { a.x = adj.x; a.z = adj.z; a.f = Math.atan2(dx, dz); moving = true; }
         else { const pt = pickRandomFieldLand(g, { x: a.x, z: a.z }, 6, 18); a.tx = pt.x; a.tz = pt.z; }
       }
     }

@@ -270,48 +270,102 @@ export function buildHouse(roof, wall = 0xf3e2c0, w = 3.2, d = 2.8) {
 }
 export function buildFountain() {
   const g = new THREE.Group();
-  // 多層雕石噴水池主體：八角石基、金邊飾環、中層蓮花水盤與頂端星燈寶珠
-  g.add(mesh(mergeGeometries([
-    part(new THREE.CylinderGeometry(2.02, 2.22, 0.24, 8), 0xbfb49e, 0, 0.12, 0),
-    part(new THREE.CylinderGeometry(1.78, 1.94, 0.46, 8), 0xd8ceba, 0, 0.42, 0),
-    part(new THREE.TorusGeometry(1.82, 0.06, 5, 16), 0xebd488, 0, 0.65, 0, Math.PI / 2, 0, 0),
-    part(new THREE.CylinderGeometry(0.36, 0.5, 1.25, 8), 0xd2c7b2, 0, 0.88, 0),
-    part(new THREE.CylinderGeometry(0.92, 0.56, 0.26, 8), 0xdfd5c2, 0, 1.48, 0),
-    part(new THREE.TorusGeometry(0.92, 0.045, 5, 16), 0xf2cf66, 0, 1.61, 0, Math.PI / 2, 0, 0),
-    part(new THREE.CylinderGeometry(0.2, 0.3, 0.68, 8), 0xd8ceba, 0, 1.88, 0),
-    part(new THREE.CylinderGeometry(0.42, 0.24, 0.16, 8), 0xe6dcc8, 0, 2.22, 0),
-  ])));
-  // 下層與上層碧藍水面
-  const waterMat = new THREE.MeshBasicMaterial({ color: 0x3ec6e8, transparent: true, opacity: 0.88 });
-  const lowWater = new THREE.Mesh(new THREE.CylinderGeometry(1.62, 1.62, 0.08, 16), waterMat);
-  lowWater.position.y = 0.56; lowWater.userData.noNormal = true;
-  const midWater = new THREE.Mesh(new THREE.CylinderGeometry(0.78, 0.78, 0.06, 12), waterMat);
-  midWater.position.y = 1.56; midWater.userData.noNormal = true;
-  g.add(lowWater, midWater);
+  const stoneParts = [];
+  // 1. 外圈八角深水池底（對應城鎮廣場八角石欄 rr=3.3，底部鋪設深青磁磚）
+  stoneParts.push(
+    part(new THREE.CylinderGeometry(3.04, 3.04, 0.08, 8), 0x2a6d82, 0, 0.13, 0, 0, Math.PI / 8, 0),
+    // 池底散落幾枚閃亮許願金幣
+    part(new THREE.CylinderGeometry(0.11, 0.11, 0.03, 6), 0xffd85a, 1.95, 0.18, 0.85),
+    part(new THREE.CylinderGeometry(0.09, 0.09, 0.03, 6), 0xffe480, -1.75, 0.18, 1.25),
+    part(new THREE.CylinderGeometry(0.1, 0.1, 0.03, 6), 0xffc84a, 0.75, 0.18, -2.05),
+    part(new THREE.CylinderGeometry(0.09, 0.09, 0.03, 6), 0xffe070, -1.4, 0.18, -1.65),
+  );
+  // 2. 第一層雕石基座＋鏤空水盤壁（絕不用實心頂蓋蓋住水面！）
+  stoneParts.push(
+    part(new THREE.CylinderGeometry(1.72, 1.88, 0.42, 8), 0xc8bda8, 0, 0.34, 0, 0, Math.PI / 8, 0),
+    part(new THREE.CylinderGeometry(1.48, 1.48, 0.06, 8), 0x2d7b92, 0, 0.56, 0, 0, Math.PI / 8, 0),
+    part(new THREE.TorusGeometry(1.62, 0.13, 6, 16), 0xe6dcc8, 0, 0.68, 0, Math.PI / 2, 0, 0),
+    part(new THREE.TorusGeometry(1.62, 0.045, 5, 16), 0xf0cf68, 0, 0.79, 0, Math.PI / 2, 0, 0),
+  );
+  // 3. 中央石柱＋第二層蓮花水盤（鏤空盤壁＋金飾邊）
+  stoneParts.push(
+    part(new THREE.CylinderGeometry(0.34, 0.48, 1.05, 8), 0xd8ceba, 0, 1.02, 0),
+    part(new THREE.CylinderGeometry(0.96, 0.46, 0.24, 8), 0xdfd5c2, 0, 1.46, 0, 0, Math.PI / 8, 0),
+    part(new THREE.TorusGeometry(0.92, 0.09, 6, 16), 0xebe1ce, 0, 1.62, 0, Math.PI / 2, 0, 0),
+    part(new THREE.TorusGeometry(0.92, 0.038, 5, 16), 0xf4d26b, 0, 1.71, 0, Math.PI / 2, 0, 0),
+  );
+  // 4. 頂層星燈柱與小水盤
+  stoneParts.push(
+    part(new THREE.CylinderGeometry(0.18, 0.28, 0.62, 8), 0xd8ceba, 0, 1.92, 0),
+    part(new THREE.CylinderGeometry(0.46, 0.22, 0.16, 8), 0xe8decb, 0, 2.22, 0, 0, Math.PI / 8, 0),
+    part(new THREE.TorusGeometry(0.43, 0.055, 5, 12), 0xf2cf66, 0, 2.31, 0, Math.PI / 2, 0, 0),
+  );
+  // 5. 外池浮葉荷葉與小蓮花點綴
+  for (const [lx, lz, sc] of [[2.15, 0.95, 1], [-2.05, -1.1, 0.9], [-1.35, 1.95, 0.85], [1.65, -1.75, 0.95]]) {
+    stoneParts.push(part(new THREE.CylinderGeometry(0.24 * sc, 0.24 * sc, 0.03, 7), 0x4ea854, lx, 0.36, lz));
+  }
+  stoneParts.push(
+    part(new THREE.IcosahedronGeometry(0.11, 0), 0xffb3cf, 2.15, 0.43, 0.95),
+    part(new THREE.IcosahedronGeometry(0.1, 0), 0xfff0f6, -2.05, 0.42, -1.1),
+  );
+  g.add(mesh(mergeGeometries(stoneParts)));
+
+  // 清澈碧藍三層水面（皆嚴格高於池底且低於石盤外沿，完整可見！）
+  const outerWaterMat = new THREE.MeshBasicMaterial({ color: 0x38bfe8, transparent: true, opacity: 0.86 });
+  const outerWater = new THREE.Mesh(new THREE.CylinderGeometry(3.06, 3.06, 0.06, 8), outerWaterMat);
+  outerWater.rotation.y = Math.PI / 8;
+  outerWater.position.y = 0.32;
+  outerWater.userData.noNormal = true;
+
+  const waterMat = new THREE.MeshBasicMaterial({ color: 0x56d8f8, transparent: true, opacity: 0.9 });
+  const lowWater = new THREE.Mesh(new THREE.CylinderGeometry(1.52, 1.52, 0.06, 16), waterMat);
+  lowWater.position.y = 0.69;
+  lowWater.userData.noNormal = true;
+
+  const midWater = new THREE.Mesh(new THREE.CylinderGeometry(0.84, 0.84, 0.06, 14), waterMat);
+  midWater.position.y = 1.62;
+  midWater.userData.noNormal = true;
+
+  const topWater = new THREE.Mesh(new THREE.CylinderGeometry(0.38, 0.38, 0.05, 10), waterMat);
+  topWater.position.y = 2.31;
+  topWater.userData.noNormal = true;
+  g.add(outerWater, lowWater, midWater, topWater);
+
   // 頂端發光星燈金珠＋水中星光暈環
-  const crownMat = new THREE.MeshBasicMaterial({ color: 0xffe488 });
-  const crownOrb = new THREE.Mesh(new THREE.OctahedronGeometry(0.22, 1), crownMat);
-  crownOrb.position.y = 2.52; crownOrb.userData.noNormal = true;
-  const glowMat = new THREE.MeshBasicMaterial({ color: 0x8ef2ff, transparent: true, opacity: 0.28, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
-  const poolGlow = new THREE.Mesh(new THREE.CircleGeometry(1.58, 20), glowMat);
-  poolGlow.rotation.x = -Math.PI / 2; poolGlow.position.y = 0.61; poolGlow.userData.noNormal = true;
+  const crownMat = new THREE.MeshBasicMaterial({ color: 0xffe888 });
+  const crownOrb = new THREE.Mesh(new THREE.OctahedronGeometry(0.24, 1), crownMat);
+  crownOrb.position.y = 2.66;
+  crownOrb.userData.noNormal = true;
+
+  const glowMat = new THREE.MeshBasicMaterial({ color: 0x9cf6ff, transparent: true, opacity: 0.32, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
+  const poolGlow = new THREE.Mesh(new THREE.CircleGeometry(2.75, 24), glowMat);
+  poolGlow.rotation.x = -Math.PI / 2;
+  poolGlow.position.y = 0.36;
+  poolGlow.userData.noNormal = true;
+
   const nightGlowMat = new THREE.MeshBasicMaterial({ color: 0xffd86b, transparent: true, opacity: 0.0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
-  const nightHalo = new THREE.Mesh(new THREE.CircleGeometry(2.65, 24), nightGlowMat);
-  nightHalo.rotation.x = -Math.PI / 2; nightHalo.position.y = 0.05; nightHalo.userData.noNormal = true;
+  const nightHalo = new THREE.Mesh(new THREE.CircleGeometry(3.45, 24), nightGlowMat);
+  nightHalo.rotation.x = -Math.PI / 2;
+  nightHalo.position.y = 0.07;
+  nightHalo.userData.noNormal = true;
   g.add(crownOrb, poolGlow, nightHalo);
-  // 擴散水波漣漪環（3 層交錯擴散）
+
+  // 外池擴散水波漣漪環（3 層交錯擴散）
   const ripples = [];
   for (let i = 0; i < 3; i++) {
-    const rMat = new THREE.MeshBasicMaterial({ color: 0xdffbff, transparent: true, opacity: 0.55, depthWrite: false, side: THREE.DoubleSide });
-    const rMesh = new THREE.Mesh(new THREE.RingGeometry(0.78, 0.94, 24), rMat);
-    rMesh.rotation.x = -Math.PI / 2; rMesh.position.y = 0.62; rMesh.userData.noNormal = true;
+    const rMat = new THREE.MeshBasicMaterial({ color: 0xe6fcff, transparent: true, opacity: 0.62, depthWrite: false, side: THREE.DoubleSide });
+    const rMesh = new THREE.Mesh(new THREE.RingGeometry(0.86, 0.98, 24), rMat);
+    rMesh.rotation.x = -Math.PI / 2;
+    rMesh.position.y = 0.365;
+    rMesh.userData.noNormal = true;
     g.add(rMesh);
     ripples.push({ mesh: rMesh, mat: rMat, phase: i / 3 });
   }
-  // 8 道外圍拋物線水柱＋4 道中層弧形水柱＋中央噴泉水花微粒
-  const dropGeo = new THREE.IcosahedronGeometry(0.065, 0);
-  const dropMat = new THREE.MeshBasicMaterial({ color: 0xd8f8ff, transparent: true, opacity: 0.9 });
-  const mistMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.55 });
+
+  // 三層連續弧形拋物線水柱（外池 8 道＋中層 8 道＋頂冠 4 道）與細緻水霧
+  const dropGeo = new THREE.IcosahedronGeometry(0.085, 0);
+  const dropMat = new THREE.MeshBasicMaterial({ color: 0xdcf9ff, transparent: true, opacity: 0.92 });
+  const mistMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.6 });
   const droplets = [];
   for (let j = 0; j < 8; j++) {
     const ang = (j / 8) * Math.PI * 2;
@@ -319,7 +373,13 @@ export function buildFountain() {
       const m = new THREE.Mesh(dropGeo, dropMat);
       m.userData.noNormal = true; m.userData.sharedGeo = true; m.userData.sharedMat = true;
       g.add(m);
-      droplets.push({ mesh: m, kind: 'outer', ang, phase: k / 5 + (j % 2) * 0.1 });
+      droplets.push({ mesh: m, kind: 'basin', ang, phase: k / 5 + (j % 2) * 0.1 });
+    }
+    for (let k = 0; k < 4; k++) {
+      const m = new THREE.Mesh(dropGeo, dropMat);
+      m.userData.noNormal = true; m.userData.sharedGeo = true; m.userData.sharedMat = true;
+      g.add(m);
+      droplets.push({ mesh: m, kind: 'mid', ang: ang + Math.PI / 8, phase: k / 4 });
     }
   }
   for (let j = 0; j < 4; j++) {
@@ -332,46 +392,53 @@ export function buildFountain() {
     }
   }
   const mists = [];
-  for (let i = 0; i < 10; i++) {
+  for (let i = 0; i < 12; i++) {
     const m = new THREE.Mesh(dropGeo, mistMat);
     m.userData.noNormal = true; m.userData.sharedGeo = true; m.userData.sharedMat = true;
     g.add(m);
-    mists.push({ mesh: m, ang: (i / 10) * Math.PI * 2, rad: 0.45 + (i % 3) * 0.42, phase: i / 10 });
+    mists.push({ mesh: m, ang: (i / 12) * Math.PI * 2, rad: 0.65 + (i % 4) * 0.55, phase: i / 12 });
   }
   g.userData.fountain = true;
   g.userData.update = (t, nightFactor = 0) => {
     crownOrb.rotation.y = t * 1.4;
-    crownOrb.position.y = 2.52 + Math.sin(t * 2.6) * 0.06;
-    waterMat.color.setHex(nightFactor > 0.35 ? 0x52daf8 : 0x3ec6e8);
-    glowMat.opacity = 0.24 + nightFactor * 0.32 + Math.sin(t * 3.1) * 0.05;
+    crownOrb.position.y = 2.66 + Math.sin(t * 2.6) * 0.06;
+    outerWaterMat.color.setHex(nightFactor > 0.35 ? 0x4ad6f8 : 0x38bfe8);
+    waterMat.color.setHex(nightFactor > 0.35 ? 0x74e8ff : 0x56d8f8);
+    glowMat.opacity = 0.26 + nightFactor * 0.32 + Math.sin(t * 3.1) * 0.05;
     nightGlowMat.opacity = nightFactor * (0.28 + Math.sin(t * 2.4) * 0.05);
     for (const rp of ripples) {
-      const u = (t * 0.55 + rp.phase) % 1;
-      const sc = 0.35 + u * 1.38;
+      const u = (t * 0.52 + rp.phase) % 1;
+      const sc = 1.65 + u * 1.32;
       rp.mesh.scale.setScalar(sc);
-      rp.mat.opacity = (1 - u) * (0.55 + nightFactor * 0.2);
+      rp.mat.opacity = (1 - u) * (0.6 + nightFactor * 0.2);
     }
     for (const dr of droplets) {
-      const u = (t * (dr.kind === 'outer' ? 1.15 : 1.35) + dr.phase) % 1;
-      if (dr.kind === 'outer') {
-        const r = 0.72 + u * 0.76;
-        const y = 1.62 + Math.sin(u * Math.PI) * 0.58 - u * 1.02;
+      const u = (t * (dr.kind === 'basin' ? 1.05 : dr.kind === 'mid' ? 1.2 : 1.4) + dr.phase) % 1;
+      if (dr.kind === 'basin') {
+        const r = 1.56 + u * 0.92;
+        const y = 0.78 + Math.sin(u * Math.PI) * 0.42 - u * 0.44;
         dr.mesh.position.set(Math.cos(dr.ang) * r, y, Math.sin(dr.ang) * r);
-        dr.mesh.scale.setScalar(0.75 + Math.sin(u * Math.PI) * 0.45);
+        dr.mesh.scale.setScalar(0.85 + Math.sin(u * Math.PI) * 0.4);
+      } else if (dr.kind === 'mid') {
+        const r = 0.86 + u * 0.54;
+        const y = 1.68 + Math.sin(u * Math.PI) * 0.44 - u * 0.96;
+        dr.mesh.position.set(Math.cos(dr.ang) * r, y, Math.sin(dr.ang) * r);
+        dr.mesh.scale.setScalar(0.75 + Math.sin(u * Math.PI) * 0.35);
       } else {
-        const r = 0.14 + u * 0.54;
-        const y = 2.28 + Math.sin(u * Math.PI) * 0.52 - u * 0.72;
+        const r = 0.2 + u * 0.56;
+        const y = 2.34 + Math.sin(u * Math.PI) * 0.48 - u * 0.7;
         dr.mesh.position.set(Math.cos(dr.ang) * r, y, Math.sin(dr.ang) * r);
-        dr.mesh.scale.setScalar(0.65 + Math.sin(u * Math.PI) * 0.35);
+        dr.mesh.scale.setScalar(0.68 + Math.sin(u * Math.PI) * 0.32);
       }
     }
     for (const ms of mists) {
       const u = (t * 0.48 + ms.phase) % 1;
       const a = ms.ang + t * 0.35;
-      ms.mesh.position.set(Math.cos(a) * ms.rad, 0.72 + u * 1.55, Math.sin(a) * ms.rad);
-      ms.mesh.scale.setScalar(Math.sin(u * Math.PI) * (0.9 + nightFactor * 0.35));
+      ms.mesh.position.set(Math.cos(a) * ms.rad, 0.42 + u * 1.8, Math.sin(a) * ms.rad);
+      ms.mesh.scale.setScalar(Math.sin(u * Math.PI) * (0.95 + nightFactor * 0.35));
     }
   };
+  g.userData.update(0, 0);
   return g;
 }
 export function buildBoard() {

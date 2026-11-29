@@ -23,7 +23,7 @@ import * as THREE from 'three';
 import { World, toonMat, HALF, windU } from './world.js';
 import { preloadNatureAssets, attachMonsterGlb, attachLandmarkGlb } from './assets.js';
 import { BIOMES, mulberry32, clamp, lerp, angleLerp, rand, pick } from './util.js';
-import { buildTownScenery, townStoneAt, buildGuildKiosk, buildAwakenAltar, buildWardrobe, buildSheep, TOWN_LAYOUT, buildCottage } from './town.js';
+import { buildTownScenery, townStoneAt, buildGuildKiosk, buildAwakenAltar, buildWardrobe, buildStashChest, buildSheep, TOWN_LAYOUT, buildCottage } from './town.js';
 import { loadSettings, applySettings, buildSettingsUI, DIFFICULTY_MODES } from './settings.js';
 import { triggerHaptic } from './touch.js';
 import { combatPace, enemyPressure, bossWindup, getFieldDanger, effectiveArmorMitigation, effectiveAttackSpeed, effectiveCritProfile, enemyStageMultipliers, multiProjDamageScale, triggerCircuitCostAndIcd, meleeLungeDistance, partBreakEfficiency, proximityShieldFactor, isInDonutSafeZone, rangedMoveCommitScale, canTriggerOpeningCrit } from './progression.js';
@@ -4205,7 +4205,7 @@ export class Game {
   buildTown() {
     const P = this.biome, g = new THREE.Group(); this.townGroup = g; this.scene.add(g);
     const add = (o, x, z, ry = 0, obst = 0) => { o.position.set(x, 0, z); o.rotation.y = ry; g.add(o); if (obst) this.world.obstacles.push({ x, z, r: obst, h: 0 }); return o; };
-    this.townFountain = add(buildFountain(), 0, 0, 0, 2.0);
+    this.townFountain = add(buildFountain(), 0, 0, 0, 3.55);
     const sc = buildTownScenery({ gh: (x, z) => this.world.gh(x, z), rng: Math.random });
     g.add(sc.group); this.world.obstacles.push(...sc.obstacles); this.chimneys = sc.chimneys; this.townLamps = sc.lamps || []; this.spots = sc.spots; this.smokeT = 0;
     // portal sign
@@ -4216,8 +4216,8 @@ export class Game {
     this.world.pierBounds.push(pierData.bounds);
     const ferry = buildFerryBoat(); ferry.position.set(0, -0.02, 29.8); g.add(ferry);
     const TL = TOWN_LAYOUT;
-    const chest = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.75, 0.75), toonMat({ color: 0x9a643a }));
-    chest.position.set(TL.stash[0], this.world.gh(TL.stash[0], TL.stash[1]) + 0.38, TL.stash[1]); chest.rotation.y = Math.atan2(-TL.stash[0], -TL.stash[1]); chest.castShadow = true; g.add(chest);
+    const chest = buildStashChest();
+    chest.position.set(TL.stash[0], this.world.gh(TL.stash[0], TL.stash[1]), TL.stash[1]); chest.rotation.y = Math.atan2(-TL.stash[0], -TL.stash[1]); g.add(chest);
     // 祭壇在東北石台上，衣櫃在旅人小屋門口
     const altar = add(buildAwakenAltar(), TL.altar[0], TL.altar[1], 0, 1.35); altar.position.y = 1.0;
     add(buildWardrobe(), TL.wardrobe[0], TL.wardrobe[1], Math.PI / 2, 0.75);
