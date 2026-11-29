@@ -2740,7 +2740,7 @@ export class Game {
       return;
     }
     p.inputBuf = null;
-    const delayedSkill = sk ? ['bolt', 'slam'].includes(sk.def?.id) && sk.mod.weaponAllowed !== false
+    const delayedSkill = sk ? ['bolt', 'slam', 'wisp'].includes(sk.def?.id) && sk.mod.weaponAllowed !== false
       : slotIdx === 0 || (slotIdx === 1 && p.skills.slam);
     if (!commitSkill && p.fsm && delayedSkill) {
       const cost = sk ? skillManaCost(sk.def, sk.mod) : slotIdx === 0 ? 8 : 0;

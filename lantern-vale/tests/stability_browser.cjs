@@ -141,6 +141,39 @@ const { chromium } = require('playwright');
       assert.equal(result.total, 1);
       assert.deepEqual(result.canceled, { impacts: 0, hp: 10000, mana: 100, cd: 0 });
     }
+    const wispTiming = await page.evaluate(() => {
+      const g = __game, p = g.player, saved = p.hotbar;
+      const board = [{ def: { id: 'wisp', mana: 10, cd: 10 }, mod: { weaponAllowed: true, mana: 0, cdr: 0, dmgMult: 1, area: 0, multi: 0, supports: [] } }];
+      const tick = dt => g.updateVertical(dt, { lengthSq: () => 0 });
+      const prepare = () => {
+        p.hotbar = board; p.mana = 100; p.cds.action = p.cds.roll = p.roll = 0;
+        p.skillCds[0] = 0; p.air = p.climbing = false; p.stamina = p.maxStamina; p.fsm.reset();
+      };
+      try {
+        prepare(); const original = p.wisps;
+        g.castHotbar(0); tick(0.07);
+        const startup = { same: p.wisps === original, mana: p.mana, cd: p.skillCds[0] };
+        tick(0.011);
+        const active = { count: p.wisps.length, mana: p.mana, cd: p.skillCds[0] };
+        const firstWisps = p.wisps;
+        tick(0.2); const once = p.wisps === firstWisps;
+        prepare(); const retained = p.wisps; g.castHotbar(0); tick(0.03); g.tryRoll(); tick(0.1);
+        const canceled = { same: p.wisps === retained, mana: p.mana, cd: p.skillCds[0] };
+        prepare(); g.castHotbar(0); p.mana = 0; tick(0.081);
+        const insufficient = { same: p.wisps === retained, mana: p.mana, cd: p.skillCds[0] };
+        prepare(); g.castHotbar(0); p.hotbar = []; tick(0.081);
+        const replaced = { same: p.wisps === retained, mana: p.mana, cd: p.skillCds[0] };
+        return { startup, active, once, canceled, insufficient, replaced };
+      } finally { p.hotbar = saved; g.enterTown(); }
+    });
+    assert.deepEqual(wispTiming.startup, { same: true, mana: 100, cd: 0 });
+    assert.equal(wispTiming.active.count, 3);
+    assert.equal(wispTiming.active.mana, 90);
+    assert.ok(wispTiming.active.cd > 0);
+    assert.equal(wispTiming.once, true);
+    assert.deepEqual(wispTiming.canceled, { same: true, mana: 100, cd: 0 });
+    assert.deepEqual(wispTiming.insufficient, { same: true, mana: 0, cd: 0 });
+    assert.deepEqual(wispTiming.replaced, { same: true, mana: 100, cd: 0 });
     const meleeTiming = await page.evaluate(() => {
       const g = __game, p = g.player;
       const originalWeapon = g.meta.p.weapon;
