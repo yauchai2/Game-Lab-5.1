@@ -54,6 +54,33 @@ const src = f => pathToFileURL(path.join(__dirname, '..', 'src', f)).href;
   player.air = true;
   assert.equal(canRunCombatInput(player, 'roll'), false);
 
+  const strike = { weapon: 'blades' };
+  for (const step of [1 / 120, 1 / 60, 1 / 30, 0.25]) {
+    const clock = new ActionStateMachine();
+    clock.startAction(ACTION_STATES.ATTACK, null, strike);
+    const releases = [];
+    for (let elapsed = 0; elapsed < 0.32; elapsed += step) {
+      const result = clock.tick(step);
+      if (result.activePayload) releases.push({ payload: result.activePayload, elapsed: elapsed + step });
+    }
+    assert.equal(releases.length, 1, 'A frame crossing the active window still dispatches exactly once');
+    assert.strictEqual(releases[0].payload, strike);
+    assert.ok(releases[0].elapsed >= 0.06 && releases[0].elapsed < 0.06 + step + 1e-9);
+  }
+
+  for (const replacement of [ACTION_STATES.ROLL, ACTION_STATES.SKILL, ACTION_STATES.DEAD]) {
+    const interrupted = new ActionStateMachine();
+    interrupted.startAction(ACTION_STATES.ATTACK, null, strike);
+    assert.equal(interrupted.tick(0.03).activePayload, null);
+    if (replacement === ACTION_STATES.DEAD) interrupted.transition(replacement);
+    else interrupted.startAction(replacement);
+    assert.equal(interrupted.tick(0.12).activePayload, null, 'Replacement actions invalidate the strike');
+  }
+  const relocated = new ActionStateMachine();
+  relocated.startAction(ACTION_STATES.ATTACK, null, strike);
+  relocated.discardActivePayload();
+  assert.equal(relocated.tick(0.12).activePayload, null, 'Scene changes cannot release an old swing');
+
   // 3. Coyote Time (120ms)
   fsm.tick(0.016, { grounded: true });
   assert.equal(fsm.canCoyoteJump(), true);

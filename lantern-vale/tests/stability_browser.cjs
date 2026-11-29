@@ -66,6 +66,75 @@ const { chromium } = require('playwright');
       retained: 'skill', skillCues: ['bolt'], pendingRoll: 'roll', rollCues: ['roll'],
       expired: true, lateCues: [],
     });
+    const meleeTiming = await page.evaluate(() => {
+      const g = __game, p = g.player;
+      const originalWeapon = g.meta.p.weapon;
+      const origin = p.pos.clone();
+      const target = g.spawnEnemy('slime', { x: origin.x, z: origin.z + 1.5 }, false);
+      const missDistance = 8;
+      let hits = 0;
+      const hitEnemy = g.hitEnemy;
+      g.hitEnemy = function (enemy, ...args) {
+        if (enemy === target && args[3]?.isMelee) hits++;
+        return hitEnemy.call(this, enemy, ...args);
+      };
+      const tick = dt => g.updateVertical(dt, { lengthSq: () => 0 });
+      const prepare = weapon => {
+        g.meta.p.weapon = weapon;
+        p.pos.copy(origin); p.y = g.world.gh(origin.x, origin.z);
+        p.air = p.climbing = false;
+        p.roll = p.swingCount = p.cds.action = p.cds.atk = p.cds.roll = 0;
+        p.inputBuf = null; p.stamina = p.maxStamina; p.fsm.reset();
+        target.pos.set(origin.x, p.y, origin.z + 1.5);
+        target.hp = target.maxHp = 1000;
+        g.aim.copy(target.pos);
+        hits = 0;
+      };
+      try {
+        return ['blades', 'shield'].map(weapon => {
+          prepare(weapon);
+          g.tryAttack();
+          tick(0.05);
+          const startup = { hits, hp: target.hp };
+          tick(0.011);
+          const active = { hits, damaged: target.hp < 1000 };
+          tick(0.02);
+          tick(0.12);
+          const after = hits;
+          prepare(weapon);
+          g.tryAttack();
+          tick(0.03);
+          g.tryRoll();
+          tick(0.12);
+          const canceled = { hits, hp: target.hp, rolled: p.roll > 0 };
+          prepare(weapon);
+          g.tryAttack();
+          target.pos.z = origin.z + missDistance;
+          tick(0.08);
+          const movedOut = hits;
+          prepare(weapon);
+          g.tryAttack();
+          tick(0.03);
+          // Developer cooldown bypass must not replace an uncommitted swing.
+          p.cds.atk = p.cds.action = 0;
+          g.tryAttack();
+          tick(0.031);
+          const overlap = { hits, swings: p.swingCount, queued: p.inputBuf?.kind };
+          return { weapon, startup, active, after, canceled, movedOut, overlap };
+        });
+      } finally {
+        g.hitEnemy = hitEnemy;
+        g.meta.p.weapon = originalWeapon;
+        g.enterTown();
+      }
+    });
+    for (const result of meleeTiming) {
+      assert.deepEqual(result, {
+        weapon: result.weapon, startup: { hits: 0, hp: 1000 }, active: { hits: 1, damaged: true },
+        after: 1, canceled: { hits: 0, hp: 1000, rolled: true }, movedOut: 0,
+        overlap: { hits: 1, swings: 1, queued: 'attack' },
+      }, result.weapon + ' resolves only on the active frame');
+    }
     const key = await page.evaluate(() => {
       const g = __game;
       g.meta.p.level = 17;

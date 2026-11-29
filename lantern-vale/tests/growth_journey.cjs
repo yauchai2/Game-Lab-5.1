@@ -129,6 +129,8 @@ const { chromium } = require('playwright');
     const forwardWave = await guard.evaluate(() => {
       const game = __game;
       const p = game.player;
+      game.meta.p.weapon = 'shield';
+      game.recalc();
       const dir = game.aimDir().set(1, 0);
       game.aimDir = () => dir.clone();
       game.enemies = [1, 4.8].map(dx => {
@@ -138,6 +140,7 @@ const { chromium } = require('playwright');
       });
       p.swingCount = 2;
       game.tryAttack();
+      game.updateVertical(1 / 15, { lengthSq: () => 0 });
       const before = game.enemies.map(enemy => enemy.hp);
       const count = game.projs.length;
       for (let i = 0; i < 28; i++) game.updateProjs(1 / 60);

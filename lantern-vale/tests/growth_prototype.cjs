@@ -19,6 +19,8 @@ const { chromium } = require('playwright');
           const player = game.player;
           const job = game.character.job;
           const bow = job === 1;
+          game.meta.p.weapon = bow ? 'bow' : 'shield';
+          game.recalc();
           const direction = game.aimDir().set(1, 0);
           game.aimDir = () => direction.clone();
           const lamp = game.spots.find(spot => spot.expeditionId === 'opening-lamp');
@@ -56,6 +58,7 @@ const { chromium } = require('playwright');
           try {
             Math.random = () => 0.5;
             game.tryAttack();
+            if (!bow) game.updateVertical(1 / 15, { lengthSq: () => 0 });
             projectileCount = game.projs.length;
             ringCount = game.rings.length;
             // Change where the player stands and aims after firing. Delayed
@@ -82,6 +85,7 @@ const { chromium } = require('playwright');
               player.growthEchoReadyAt = 0;
               if (!bow) player.swingCount = 2;
               game.tryAttack();
+              if (!bow) game.updateVertical(1 / 15, { lengthSq: () => 0 });
               if (game.growthEffects.length !== 1) throw new Error('Expected a pending effect before room change');
               game.enterField(2);
               queueAfterRoomChange = game.growthEffects.length;
