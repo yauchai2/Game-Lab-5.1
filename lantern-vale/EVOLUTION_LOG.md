@@ -6,12 +6,14 @@
 - **Iteration 2 鎖定（L2 動作打擊感與物理反饋）**：`src/game_feel.js`（`30–60ms` 微頓幀、受擊閃白、`DirectionalShake` 阻尼簡諧方向性震動、`stepKnockback` 二次動量擊退與 120ms 土狼跳躍）。
 - **Iteration 3 鎖定（L3 詞綴正交性與構築湧現）**：`src/affix_synergy.js` 與 `src/loot.js`（數值／機制／條件觸發三類正交分類、保證 `>= 2` 類的三選一抽樣、`Increased`/`More` 乘區隔離、`MAX_MORE_PRODUCT = 3.5` 與 `0.5s` ICD）。
 - **Iteration 4 鎖定（L4 數值平衡驗證與極限壓力測試）**：`src/balance_sim.js` 與 `tests/balance_stress_l4.cjs`（60Hz 無頭戰鬥模擬驗證雜兵 `1.5–3s`／精英 `8–15s`／Boss `60–120s` TTK 曲線，並通過 12 詞綴 × 80 隻同屏敵人極限壓測）。
+- **Iteration 5 鎖定（MMORPG L1 統一經濟帳本與目標導向核心循環）**：`src/mmo_loop.js` 與 `tests/mmo_loop_l1.cjs`（`goods.ore ↔ mats.ore` 雙向統一帳本、20 區 4 階區域精通永久加成、指定藍圖 100% 農裝保底引擎與「3 分鐘戰力躍升導演」）。
 
 ## 黑名單（Tabu List）
 - 禁止在未解耦邏輯層的情況下，直接於 `src/game.js` 內疊加零散的布林旗標或魔術數字微調傷害／硬直。
 - 禁止將一般命中的 Hitstop 拉長超過 `60ms`（避免連招手感發黏卡頓）。
 - 禁止未區分 `Increased` 與 `More` 乘區直接無限累乘增傷詞綴（易導致滿配神裝指數崩壞）。
 - 禁止使用 `slightscream-*.flac`、`dog-*.flac`、`impactcrunch*.flac` 與 `gravel.ogg` 作為玩家動作與腳步音效。
+- 禁止在不同模組分別讀寫分裂的資源欄位（例如 `profile.goods.ore` 與 `profile.mats.ore` 各自為政），所有跨系統資源必須共用單一同步帳本。
 
 ---
 
@@ -29,4 +31,9 @@
 ### Iteration 4 — L4 階梯：自動化 TTK 曲線驗證與 12 詞綴 × 80 敵人極限壓力測試
 - **鎖定瓶頸**：缺乏無頭自動化戰鬥模擬與極端構築壓測，無法量化證明雜兵／精英／Boss TTK 皆落在目標區間且滿配高密度戰場無無限循環或傷害溢出。
 - **可證偽假設**：建立 `src/balance_sim.js` 串接 L1–L3 真實模組，以 60Hz 模擬 Lv.10 基準戰鬥與 12 詞綴 × 80 隻同屏敵人壓測，預期雜兵 TTK 落於 `1.5–3s`、精英 `8–15s`、Boss `60–120s`，壓測零 `NaN`、零溢出、零無限觸發循環且單幀邏輯耗時 `< 4ms`。
-- **狀態**：L1–L4 四階棘輪全數通過（`[TASK_COMPLETED]`）。
+- **狀態**：戰鬥系統 L1–L4 四階棘輪全數通過。
+
+### Iteration 5 — MMORPG L1 階梯：統一資源帳本、20 區精通階梯、農裝保底與下一步戰力導演
+- **鎖定瓶頸**：現有 MMORPG 子系統嚴重碎片化且底層資源帳本斷裂（野外採集／工坊讀寫 `goods.ore`，精煉／懸賞／活躍寶箱卻讀寫 `mats.ore`），同時缺乏把「刷怪 → 採集 → 鍛造 → 強裝 → 推圖」收斂為 3 分鐘可見正回饋的核心循環引擎。
+- **可證偽假設**：建立 `src/mmo_loop.js` 並統一全專案星紋礦帳本、實作 20 區 4 階區域精通永久加成、指定藍圖 100% 農裝保底（普通 +25%／精英 +50%／Boss +100%）與 Next Power-Spike Director，預期 `tests/mmo_loop_l1.cjs` 與既有全套 `npm run gate` 100% 通過且舊存檔零資源遺失。
+- **下輪目標（MMORPG L2）**：打造「再刷一波」高黏性野外戰鬥迴圈（狩獵連攜狂熱 × 星輝奇遇寶藏怪 × 區域菁英懸賞生態），把 L1 的靜態目標轉化為野外即時爆發的高多巴胺事件。

@@ -260,7 +260,11 @@ export function claimDailyChest(profile, pt, rng = Math.random, now = new Date()
   profile.coins = (profile.coins || 0) + def.reward.coins;
   profile.shards = (profile.shards || 0) + def.reward.shards;
   profile.mats = profile.mats || {};
-  profile.mats.ore = (profile.mats.ore || 0) + def.reward.ore;
+  profile.goods = profile.goods || { wood: 0, ore: 0, fish: 0 };
+  const baseOre = Math.max(profile.mats.ore || 0, profile.goods.ore || 0);
+  profile.mats.ore = baseOre + def.reward.ore;
+  profile.goods.ore = profile.mats.ore;
+  profile._oreSynced = true;
   profile.protectCharms = (profile.protectCharms || 0) + def.reward.charms;
   const gainedRunes = [];
   const bag = ensureRunes(profile);

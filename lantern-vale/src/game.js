@@ -54,6 +54,7 @@ import { SURFACE_DEFS, resolveSurfaceReaction, inferElement } from './elements.j
 import { createTideState, resetTide, cycleUltimate, onTideKill, rekindleTide, castUltimate, tickTide, triggerTideDemo } from './tide.js';
 import { assignEliteAffixes, tickEliteAffixes, onEliteDeathAffix, hasAffix, computeSurvivorStatBonuses, computeTalentBonuses, cashOutSpoils, loseSpoilsOnDeath, computeCombatPower } from './survivor.js';
 import { computeAllocatedBonuses, computeSetBonuses, computeBestiaryBonuses, recordBestiaryKill, recordStoryEvent, computeAdventurerRank, spawnCompanion3D, tickCompanion3D, WORLD_CHAT_LINES, enhanceGlowColor, rollMonsterMatDrop, computeEnhanceResonance, getGuildRepInfo, grantCompanionXp, computeCompanionBondBonuses } from './mmo_rpg.js';
+import { syncOreLedger, recordZoneMasteryEvent, computeZoneMasteryBonuses, rollTargetFarmPity, recommendNextPowerSpike } from './mmo_loop.js';
 import { computeLifeSkillBonuses, computeRuneBonuses, computeTitleBonuses, syncUnlockedTitles, getActiveTitleText, rollRuneDrop, addDailyActivity, createWorldBossState, tickWorldBoss, onWorldBossHit, onWorldBossDefeated, spawnSimAdventurers, tickSimAdventurers, clearSimAdventurers, getSimConfig, reactSimToPlayerEmote, onPlayerHelpSimKill } from './mmo_world.js';
 import { computePotentialBonuses, computeTowerBonuses, computePartySynergyBonuses, getPartyIds, getActivePartySynergy, createDynEventState, tickDynamicEvent, onDynEventEnemyKilled, towerFloorSpec, claimTowerFloorClear, claimOfflineRewards, MAX_TOWER_FLOOR } from './mmo_endgame.js';
 import { createAutopilotState, isAutopilotActive, manualSparkMult, toggleAutopilot, onAutopilotKill, tickAutopilot, AUTO_RATES } from './autopilot.js';
@@ -455,10 +456,12 @@ export class Game {
     const attackSlot=document.getElementById('sk-lmb');
     if (attackSlot) { const ic = attackSlot.querySelector('.ic'); if (ic) ic.textContent = attackName; attackSlot.title = attackName + '擊'; }
     // 硬核成長：接入「星燈聖殿永久天賦」「四維屬性配點」「裝備套裝」「怪物圖鑑精通」「冒險者階級」與「連殺狂熱」
+    syncOreLedger(profile);
     const tb = computeTalentBonuses(profile);
     const alloc = computeAllocatedBonuses(profile);
     const best = computeBestiaryBonuses(profile);
-    for (const src of [tb, alloc, best.stats]) {
+    const zm = computeZoneMasteryBonuses(profile);
+    for (const src of [tb, alloc, best.stats, zm.stats]) {
       for (const [k, v] of Object.entries(src || {})) {
         if (typeof v === 'number' && k in s) s[k] = (s[k] || 0) + v;
       }
@@ -573,7 +576,17 @@ export class Game {
     s.armorMit = Math.round(effectiveArmorMitigation(s.armor) * 100);
     s.effAtkSpd = effectiveAttackSpeed(s.atkSpd) * combatPace(lv, !!this.ambushTrial).attackBonus;
     p.stats = s; p.specials = specials;
+    p.zoneMastery = zm;
+    p.nextPowerSpike = recommendNextPowerSpike(profile, p.equip, this.field);
     p.hp = Math.min(p.hp, s.maxHp); p.mana = Math.min(p.mana, s.mana);
+  }
+  onFieldGather() {
+    if (!this.field || !this.meta?.p) return;
+    const unlocked = recordZoneMasteryEvent(this.meta.p, this.field, 'gathers', 1);
+    if (unlocked.length) {
+      this.recalc(); this.audio?.sfx?.('classup');
+      for (const u of unlocked) this.ui?.toast?.(`⭐ ${u.fieldName}精通 ★${u.stars}/4【${u.tierDef.label}】永久 ${u.tierDef.bonusText}！`, '#ffd85a');
+    }
   }
   has(id) { return this.player.boons.includes(id); }
 
@@ -1868,6 +1881,22 @@ export class Game {
       if (mDrop) {
         this.meta.save();
         this.ui.toast(`${mDrop.def.icon} 獲得材料：${mDrop.def.name} ×${mDrop.count}`, mDrop.def.id === 'boss_heart' ? '#ff9a4a' : '#bfe8ff');
+      }
+      const pityRes = rollTargetFarmPity(this.meta.p, e.type, { isElite: !!e.elite, isBoss: e.type === 'stag' || !!e.isTideBoss, alreadyDroppedMat: mDrop?.def?.id || null });
+      if (pityRes?.triggered) {
+        this.meta.save();
+        this.ui.toast(`🎯 目標農裝保底觸發！必得 ${pityRes.def.icon} ${pityRes.def.name} ×1`, '#ffd85a');
+      }
+      if (this.field) {
+        const zmUnlocks = [
+          ...recordZoneMasteryEvent(this.meta.p, this.field, 'kills', 1),
+          ...(e.elite ? recordZoneMasteryEvent(this.meta.p, this.field, 'elites', 1) : []),
+          ...((e.type === 'stag' || e.isTideBoss) ? recordZoneMasteryEvent(this.meta.p, this.field, 'bosses', 1) : []),
+        ];
+        if (zmUnlocks.length) {
+          this.meta.save(); this.recalc(); this.audio?.sfx?.('classup');
+          for (const u of zmUnlocks) this.ui?.toast?.(`⭐ ${u.fieldName}精通 ★${u.stars}/4【${u.tierDef.label}】永久 ${u.tierDef.bonusText}！`, '#ffd85a');
+        }
       }
     }
     // 技能寶石極稀掉落：精英 2.5%、首領 18%

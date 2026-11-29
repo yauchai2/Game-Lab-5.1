@@ -136,6 +136,7 @@ function runSuite(label, scripts) {
     'tests/game_feel_l2.cjs',
     'tests/affix_synergy_l3.cjs',
     'tests/balance_stress_l4.cjs',
+    'tests/mmo_loop_l1.cjs',
   ]);
   runSuite('GATE 4/4', [
     'tests/save_migration.cjs',
