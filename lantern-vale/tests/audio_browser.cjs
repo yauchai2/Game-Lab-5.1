@@ -51,6 +51,78 @@ const { chromium } = require('playwright');
     await page.waitForFunction(() => __game.audio.musicDuck.gain.value < 0.95);
     await page.waitForFunction(() => __game.audio.musicDuck.gain.value > 0.98);
 
+    const townProps = await page.evaluate(() => {
+      const g = __game;
+      const p = g.player;
+      g.net.disconnect();
+      const ball = g.physProps.find(prop => prop.kind === 'ball');
+      const barrel = g.physProps.find(prop => prop.kind === 'barrel');
+      const spots = g.spots;
+      const playClip = g.audio.playClip.bind(g.audio);
+      const samples = [];
+      g.audio.playClip = (name, ...args) => { samples.push(name); return playClip(name, ...args); };
+      const place = (x, z) => {
+        p.pos.set(x, g.world.gh(x, z), z);
+        p.y = p.pos.y; p.vel.set(0, 0); p.air = false; p.climbing = false;
+      };
+      const moveProp = (prop, x, z) => {
+        prop.x = x; prop.z = z; prop.y = g.world.gh(x, z) + 0.36;
+        prop.vx = prop.vy = prop.vz = 0; prop.contactUntil = 0;
+      };
+      try {
+        moveProp(ball, 3, 5);
+        place(3, 5.55);
+        g.update(1 / 60);
+        const idle = { samples: samples.splice(0), launched: Math.hypot(ball.vx, ball.vy, ball.vz) > 0.1 };
+        // Isolate prop targeting from the higher-priority town interaction overlays.
+        g.spots = [];
+        g._lastHoverObj = null;
+        g.aim.set(ball.x, p.y, ball.z);
+        g.updateHover();
+        g.spots = spots;
+        const hover = {
+          selected: g.hoveredWorld?.obj === ball, samples: samples.splice(0),
+          launched: Math.hypot(ball.vx, ball.vy, ball.vz) > 0.1,
+        };
+        g.keys.w = true;
+        const dir = g.moveInput();
+        place(ball.x - dir.x * 0.85, ball.z - dir.y * 0.85);
+        for (let i = 0; i < 8; i++) g.update(1 / 60);
+        delete g.keys.w;
+        const walk = { samples: samples.splice(0), pushed: Math.hypot(ball.vx, ball.vz) > 0.1, bounced: ball.vy > 0.1 };
+        moveProp(ball, 3, 5);
+        place(3, 5.9);
+        p.facing = Math.PI;
+        p.swingT = 0.18;
+        for (let i = 0; i < 3; i++) g.update(1 / 60);
+        const swing = { samples: samples.splice(0), bounced: ball.vy > 1 };
+        p.swingT = 0;
+        g.enterInterior('home');
+        const interior = { ball: ball.mesh.visible, barrel: barrel.mesh.visible };
+        g.exitInterior();
+        return { idle, hover, walk, swing, interior, restored: ball.mesh.visible && barrel.mesh.visible };
+      } finally {
+        delete g.keys.w;
+        g.spots = spots;
+        g.audio.playClip = playClip;
+      }
+    });
+    const combatSamples = ['hit', 'hit2', 'shield', 'break', 'gravel', 'mine', 'stone2'];
+    assert.equal(townProps.idle.launched, false);
+    assert.deepEqual(townProps.hover, { selected: true, samples: [], launched: false });
+    assert.equal(townProps.walk.pushed, true);
+    assert.equal(townProps.walk.bounced, false);
+    assert.ok([...townProps.idle.samples, ...townProps.walk.samples].every(name => !combatSamples.includes(name)));
+    assert.equal(townProps.swing.bounced, true);
+    assert.equal(townProps.swing.samples.filter(name => name === 'cloth1').length, 1);
+    assert.deepEqual(townProps.interior, { ball: false, barrel: false });
+    assert.equal(townProps.restored, true);
+
+    await page.evaluate(() => { __game.dayTime = 0.92; });
+    await page.waitForFunction(() => __game.audio.trackName === 'night' && !__game.audio.trackRequest);
+    await page.evaluate(() => __game.enterField(1));
+    await page.waitForFunction(() => __game.audio.trackName === 'meadow' && !__game.audio.trackRequest);
+    await page.evaluate(() => { __game.dayTime = 0.28; });
     await page.evaluate(() => __game.net.disconnect());
     await page.evaluate(() => __game.enterHarbor());
     await page.waitForFunction(() => __game.audio.trackName === 'port' && !__game.audio.trackRequest);
@@ -89,8 +161,25 @@ const { chromium } = require('playwright');
     });
     await page.waitForFunction(() => __game.audio.dim === 3 && __game.audio.dimFilter.frequency.value < 2500,
       null, { timeout: 10000 });
+    const trackModes = {
+      title: 'title', town: 'town', interior: 'interior', harbor: 'port', meadow: 'meadow',
+      autumn: 'woodland', mirefog: 'marsh', cave: 'cave', snow: 'snow', night: 'night',
+      apex: 'battle', boss: 'boss',
+    };
+    for (const [mode, track] of Object.entries(trackModes)) {
+      await page.evaluate(mode => __game.audio.setMusic(mode), mode);
+      await page.waitForFunction(track => __game.audio.trackName === track && !__game.audio.trackRequest, track);
+      const recording = await page.evaluate(() => {
+        const { source } = __game.audio.music;
+        const { buffer, loopStart } = source;
+        const offset = Math.floor(loopStart * buffer.sampleRate);
+        const samples = buffer.getChannelData(0).subarray(offset, offset + buffer.sampleRate * 12);
+        return { seconds: buffer.duration, hasAudio: samples.some(value => Math.abs(value) > 0.01) };
+      });
+      assert.ok(recording.seconds >= 30 && recording.hasAudio, track + ' decodes and contains audio');
+    }
     assert.deepEqual(errors, []);
-    console.log('Packaged effects, gain controls, area tracks, Apex music and Dimming passed.');
+    console.log('Packaged effects, quiet town contacts, all 12 recordings, area routing, Apex music and Dimming passed.');
   } finally {
     await browser.close();
   }

@@ -18,17 +18,18 @@ const WARNING_CUES = new Set(['enemyWind', 'enemyRelease', 'tideHorn', 'apexStar
 const CUE_INTERVAL = {
   hit: 0.045, crit: 0.06, hover: 0.09, enemyWind: 0.14,
   enemyRelease: 0.10, enemyCast: 0.13, rustle: 0.2, flameGain: 0.4, flameSpend: 0.25,
-  enterLight: 1.2, leaveLight: 1.2, dimIn: 0.6, dimOut: 0.6, xpGem: 0.24,
-  splash: 0.25, ui: 0.08, enemyDie: 0.16, woodBump: 0.45, kick: 0.25,
+  enterLight: 1.2, leaveLight: 1.2, dimIn: 0.6, dimOut: 0.6, xpGem: 0.36, pickup: 0.12, drop0: 0.18, chat: 0.65,
+  splash: 0.25, ui: 0.08, enemyDie: 0.16, woodBump: 0.45, ballTap: 0.3, coverHit: 0.18,
 };
 // 依實測 RMS／峰值動態校正各片段響度，消除切換地表或音效時的突兀爆音
 const CLIP_GAIN = {
-  leaf1: 1.30, leaf2: 1.55, mud: 1.35,
+  leaf1: 1.12, leaf2: 1.55, mud: 1.35,
   stone1: 0.45, wood1: 0.30, wood2: 0.32, sand: 0.56, gravel: 0.50,
   water1: 0.36, water2: 0.52, ice1: 0.40, ice2: 0.34,
   hoof1: 0.26, hoof2: 0.24,
   cloth1: 0.48, cloth2: 0.48, windLoop: 0.55, horn: 0.45, roar: 0.55, growl: 0.45, impact: 0.58,
 };
+const SOFT_CUES = new Set(['climb', 'roll', 'jump', 'land', 'sit', 'rustle', 'step', 'sprintStep', 'woodBump', 'ballTap', 'coverHit']);
 const choose = list => list[Math.floor(Math.random() * list.length)];
 
 export class Audio {
@@ -278,7 +279,8 @@ export class Audio {
     if (now - (this.last._contact ?? -Infinity) < minGap) return;
     this.last._contact = now;
     const variants = FOOTSTEPS[hoof ? 'hoof' : surface] || FOOTSTEPS.grass;
-    const vol = Math.max(0.05, Math.min(0.16, strength * 0.14));
+    const surfaceGain = !hoof && surface === 'stone' ? 0.45 : 1;
+    const vol = Math.max(0.05, Math.min(0.16, strength * 0.14)) * surfaceGain;
     this.playClip(choose(variants), vol, 0.96 + Math.random() * 0.08, null, false, { maxDur: 0.13, soft: true });
   }
 
@@ -296,7 +298,7 @@ export class Audio {
     if (interval && now - (last[name] ?? -Infinity) < interval) return;
     last[name] = now;
     const [volume, ...variants] = cue;
-    const isSoftMove = name === 'climb' || name === 'roll' || name === 'jump' || name === 'land' || name === 'sit' || name === 'rustle' || name === 'step' || name === 'sprintStep' || name === 'woodBump' || name === 'kick';
+    const isSoftMove = SOFT_CUES.has(name);
     const warning = WARNING_CUES.has(name);
     if (warning && this.musicDuck && this.sfxVol >= 0.15) {
       const gain = this.musicDuck.gain;

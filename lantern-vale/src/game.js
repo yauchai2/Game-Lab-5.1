@@ -1255,7 +1255,7 @@ export class Game {
     }
     p.maxStamina = this.meta.maxStamina; p.y = 0; p.vy = 0; p.air = false; p.climbing = false; p.stamina = p.maxStamina; p.stamDelay = 0; p.lastLow.set(p.pos.x, 0, p.pos.z);
     this.world.computeFlow(p.pos.x, p.pos.z);
-    this.musicKey = themeKeyFor({ title, town, harbor, boss, cave, field: this.field, biomeKey: B.key }); this.audio.setMusic(this.musicKey, 0);
+    this.musicKey = themeKeyFor({ title, town, harbor, boss, cave, field: this.field, biomeKey: B.key }); this.audio.setMusic(this.musicKey === 'town' && dayInfo(this.dayTime).isNight ? 'night' : this.musicKey, 0);
   }
 
   makeExit(e, type) {
@@ -2118,7 +2118,7 @@ export class Game {
     this.player.fsm?.discardActivePayload();
     this.state = 'dead'; if (!this.field) this.bankRun(1);
     const lostSpoils = this.field && this.tide?.sv ? loseSpoilsOnDeath(this.tide.sv) : { lostCoins: 0, lostShards: 0 };
-    const lost = cave ? 0 : leaveGrave(this); this.audio.sfx('dead'); this.audio.setMusic('title', 0);
+    const lost = cave ? 0 : leaveGrave(this); this.audio.sfx('dead');
     this.puffs.burst(this.player.pos.x, 0.5, this.player.pos.z, 20, { c: [0x2f8a7e, 0xd9543a, 0xffd36e], s: 0.2, speed: 4, life: 1 });
     this.player.m.root.visible = false;
     // Beaconfall Phase 2: die in a field -> wake at the nearest lit star lantern (no lit lantern: back to town as before)
@@ -2164,7 +2164,7 @@ export class Game {
       if (d < R.pushRadius) { const k = 8 / Math.max(d, 0.5); e.knock.x += dx * k * 0.3; e.knock.z += dz * k * 0.3; e.stun = Math.max(e.stun || 0, R.pushStun); }
     }
     refreshGraveSpot(this);
-    this.audio.sfx('revive'); this.audio.setMusic(this.musicKey || 'town', this.enemies.length ? 1 : 0);
+    this.audio.sfx('revive');
     this.puffs.burst(x, y + 0.6, z, 26, { c: [0xffe87a, 0xffa83a, 0xffffff], s: 0.2, speed: 5, up: 4.5, life: 0.8 });
     this.fx.burst(x, y + 1.2, z, 18, { c: [0x38d0ff, 0xffffff], s: 0.12, speed: 4, up: 3.5, life: 0.6 });
     this.fade = 0.6;
@@ -3980,7 +3980,7 @@ export class Game {
       this.ui.toast(`🏆 歷代守燈人榮譽記錄（累計討伐 ${this.meta.p.kills} 隻）· 激勵星砂 +5`, '#ffe08a'); return true;
     }
     if (s.kind === 'interior_anvil') {
-      this.audio.sfx('slam'); this.fx.burst(s.x, 1.0, s.z, 16, { c: [0xffa030, 0xffe480, 0xffffff], s: 0.09, speed: 4.5, up: 3, life: 0.4 });
+      this.audio.sfx('forge'); this.fx.burst(s.x, 1.0, s.z, 16, { c: [0xffa030, 0xffe480, 0xffffff], s: 0.09, speed: 4.5, up: 3, life: 0.4 });
       this.meta.p.coins = (this.meta.p.coins || 0) + 3; this.meta.save();
       this.ui.toast('🔨 鏗鏘！敲出亮麗火星，拾獲鍛造碎金 +3 金幣', '#ffb86a'); return true;
     }
@@ -4048,6 +4048,7 @@ export class Game {
     this.savedTown = { pos: this.player.pos.clone(), facing: this.player.facing, spots: this.spots, simCount: getSimConfig(this).count };
     if (this.world.group) this.world.group.visible = false;
     if (this.townGroup) this.townGroup.visible = false;
+    for (const prop of this.physProps) prop.mesh.visible = false;
     for (const x of this.exits) x.g.visible = false;
     for (const r of this.remotes.values()) { r.m.root.visible = false; r.tag.style.display = 'none'; r.bub.style.display = 'none'; }
     for (const adventurer of this._simAdvs || []) {
@@ -4072,6 +4073,7 @@ export class Game {
     this.scene.remove(this.interior.group); disposeObj3D(this.interior.group); this.interior = null;
     if (this.world.group) this.world.group.visible = true;
     if (this.townGroup) this.townGroup.visible = true;
+    for (const prop of this.physProps) prop.mesh.visible = true;
     for (const x of this.exits) x.g.visible = true;
     for (const r of this.remotes.values()) { r.m.root.visible = true; r.tag.style.display = ''; r.bub.style.display = ''; }
     if (this.savedTown) {
@@ -4494,6 +4496,7 @@ export class Game {
       if (c) this.puffs.burst(c.x, c.y, c.z, 1, { c: 0xeeeae2, s: 0.28, speed: 0.15, up: 0.9, g: -0.6, life: 2.4, grow: 2.2, drag: 0.6 }); } }
     if (this.hitstop > 0) { this.hitstop -= dt; dt *= 0.08; }
     const p = this.player, S = p.stats;
+    let propMoveX = 0, propMoveZ = 0;
     // aim
     const ndc = new V2(this.mouse.x / innerWidth * 2 - 1, -(this.mouse.y / innerHeight) * 2 + 1);
     this.plane.constant = -p.y; this.ray.setFromCamera(ndc, this.camera); this.ray.ray.intersectPlane(this.plane, this.aim);
@@ -4657,6 +4660,7 @@ export class Game {
         // Use displacement in the intended direction so a collision nudge does not sound like a footstep.
         const travel = Math.min(Math.hypot(p.vel.x, p.vel.z) * dt, (p.pos.x - startX) * mv.x + (p.pos.z - startZ) * mv.y);
         if (travel > 0.002 && !p.air && !p.climbing) {
+          propMoveX = mv.x; propMoveZ = mv.y;
           const stride = travel * (mountDef ? 1.95 : canSprint ? 2.65 : 2.35);
           p.walkT += stride; p.stepT += stride;
           if (p.stepT >= Math.PI) {
@@ -4796,8 +4800,7 @@ export class Game {
 
     if (this.state === 'play' && this.musicKey) {
       const tide = this.field ? this.tide?.phase || 0 : 0;
-      const night = this.isNight && (this.depth === -1 || this.field) &&
-        tide < 3 && !this.enemies.some(enemy => !enemy.dead && !enemy.openingHidden);
+      const night = this.isNight && this.musicKey === 'town';
       const mKey = this.interior ? 'interior' : night ? 'night' : this.musicKey;
       this.audio.setMusic(mKey, 0, { tide, settle: this.interior ? 0 : 450 });
       this.audio.setDim(this.field ? (this.flameRt?.dim || 0) : 0);
@@ -4818,7 +4821,7 @@ export class Game {
     }
     if (!this.interior) this.updateEnemies(dt);
     this.updateProjs(dt);
-    this.updateMisc(dt);
+    this.updateMisc(dt, propMoveX, propMoveZ);
     this.animatePlayer(dt);
     this.updateCamera(dt);
     this.updateOcclusion(dt);
@@ -4949,8 +4952,8 @@ export class Game {
         if (Math.hypot(pr.x - ax, pr.z - az) < 1.1) { hit = { kind: 'prism', obj: pr, x: pr.x, z: pr.z, r: 0.9, color: 0xffe07a }; break; }
       }
     }
-    if (!hit) {
-      for (const pp of this.physProps || []) {
+    if (!hit && !this.interior) {
+      for (const pp of this.physProps) {
         if (Math.hypot(pp.x - ax, pp.z - az) < 0.95) { hit = { kind: 'prop', obj: pp, x: pp.x, z: pp.z, r: 0.7, color: 0x7ae8ff }; break; }
       }
     }
@@ -4971,7 +4974,7 @@ export class Game {
     if (newObj !== this._lastHoverObj) {
       this._lastHoverObj = newObj;
       if (newObj) {
-        this.audio?.sfx?.('hover');
+        if (hit.kind !== 'prop') this.audio?.sfx?.('hover');
         if (hit.kind === 'sheep') {
           if (hit.obj.hop <= 0) hit.obj.hop = 0.34;
           this.audio?.sfx?.('emote');
@@ -4982,12 +4985,6 @@ export class Game {
           if (r.say <= 0 && Math.random() < 0.45 && r.lines?.length) {
             this.say(r.id, r.lines[(Math.random() * r.lines.length) | 0]);
           }
-        } else if (hit.kind === 'prop') {
-          const pp = hit.obj;
-          pp.vx += (Math.random() - 0.5) * 3.5;
-          pp.vz += (Math.random() - 0.5) * 3.5;
-          pp.vy = Math.max(pp.vy, pp.kind === 'ball' ? 2.4 : 1.1);
-          this.audio?.sfx?.('kick');
         } else if (hit.kind === 'companion' && this._companionMesh) {
           this._companionMesh.rotation.y += Math.PI * 0.8;
           this.fx.burst(hit.x, this._companionMesh.position.y + 0.6, hit.z, 6, { c: [0xffd85a, 0x7ae8ff, 0xffffff], s: 0.09, speed: 2.4, up: 2.5, life: 0.5 });
@@ -5957,7 +5954,7 @@ export class Game {
       if (blocked) {
         pr.life = 0;
         this.ambushTrial.event('coverBlocked', { enemy: 'thorn' });
-        this.audio.sfx('kick');
+        this.audio.sfx('coverHit');
         this.puffs.burst(x, y, z, 6, { c: [0xd8dde6, 0x9bd85a], s: 0.16, speed: 3.2, up: 1.6, life: 0.35 });
         const bg = new THREE.RingGeometry(0.18, 0.32, 16); bg.rotateX(-Math.PI / 2);
         const bm = new THREE.Mesh(bg, new THREE.MeshBasicMaterial({ color: 0xe8eef8, transparent: true, opacity: 0.85, depthWrite: false, side: THREE.DoubleSide }));
@@ -5979,7 +5976,7 @@ export class Game {
     this.eprojs = this.eprojs.filter(pr => pr.life > 0);
   }
 
-  updateMisc(dt) {
+  updateMisc(dt, propMoveX, propMoveZ) {
     const p = this.player;
     for (const d of this.decals) {
       d.t += dt; d.mat.uniforms.uProg.value = Math.min(1, d.t / d.dur);
@@ -6106,17 +6103,17 @@ export class Game {
     }
     this.groundZones = (this.groundZones || []).filter(gz => gz.life > 0);
     // 城鎮可踢飛滾動 3D 物理物件（海灘球與酒桶）
-    for (const pp of this.physProps || []) {
+    for (const pp of this.interior ? [] : this.physProps) {
       const dx = pp.x - p.pos.x, dz = pp.z - p.pos.z, d = Math.hypot(dx, dz);
-      const kickR = p.swingT > 0 ? 1.55 : (pp.r + 0.45);
-      if (this.state === 'play' && d < kickR && d > 0.01) {
-        const power = p.swingT > 0 ? 9.5 : Math.max(4.5, Math.hypot(p.vel.x, p.vel.z) * 1.45);
+      const nearHeight = Math.abs(pp.y - (p.y + 0.36)) < 0.75;
+      const attack = p.swingT > 0 && d < 1.55 && dx * Math.sin(p.facing) + dz * Math.cos(p.facing) > 0;
+      const push = d < pp.r + 0.45 && dx * propMoveX + dz * propMoveZ > 0.15 * d;
+      if (this.state === 'play' && nearHeight && d > 0.01 && (attack || push) && this.time >= (pp.contactUntil || 0)) {
+        const power = attack ? 9.5 : Math.max(2.2, Math.hypot(p.vel.x, p.vel.z) * 1.15);
         pp.vx = (dx / d) * power; pp.vz = (dz / d) * power;
-        pp.vy = Math.max(pp.vy, pp.kind === 'ball' ? 4.4 : 2.2);
-        if (!pp.kickCd || this.time > pp.kickCd) {
-          pp.kickCd = this.time + 0.45;
-          this.audio.sfx(pp.kind === 'barrel' ? 'woodBump' : 'kick');
-        }
+        pp.vy = Math.max(pp.vy, attack ? (pp.kind === 'ball' ? 4.4 : 2.2) : 0);
+        pp.contactUntil = this.time + (attack ? 0.45 : 0.18);
+        if (attack) this.audio.sfx(pp.kind === 'barrel' ? 'woodBump' : 'ballTap');
       }
       pp.vy -= 18 * dt;
       pp.x += pp.vx * dt; pp.z += pp.vz * dt; pp.y += pp.vy * dt;

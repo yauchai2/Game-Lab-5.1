@@ -2,8 +2,8 @@
 export const WEAPON_CUES = { staff: 'staffSwing', bow: 'bowRelease', blades: 'bladeSwipe', shield: 'shieldBash' };
 
 export const FOOTSTEPS = {
-  grass: ['leaf1', 'leaf2'], stone: ['wood1', 'wood2'], wood: ['wood1', 'wood2'],
-  sand: ['leaf2', 'mud'], water: ['water2'], ice: ['leaf2', 'wood2'],
+  grass: ['leaf1', 'leaf2'], stone: ['cloth1'], wood: ['wood1', 'wood2'],
+  sand: ['leaf2', 'mud'], water: ['water2'], ice: ['ice1', 'ice2'],
   mud: ['mud'], hoof: ['hoof1', 'hoof2'],
 };
 
@@ -23,15 +23,15 @@ export const SFX = {
   climb: [0.11, 'wood2', 'cloth2'], glide: [0.20, 'swing2'], updraft: [0.42, 'windCast'],
   step: [0.12, 'leaf2', 'wood2'], sprintStep: [0.15, 'leaf2', 'wood2'],
   mountOn: [0.42, 'mount'], mountOff: [0.26, 'cloth1'], sit: [0.18, 'cloth2'],
-  kick: [0.24, 'hit'], woodBump: [0.13, 'wood2'], splash: [0.36, 'water2'], ferry: [0.42, 'ferry'],
+  coverHit: [0.25, 'wood2'], ballTap: [0.13, 'cloth1'], woodBump: [0.10, 'wood2'], splash: [0.36, 'water2'], ferry: [0.42, 'ferry'],
   rustle: [0.14, 'leaf2'], campfire: [0.34, 'fire2'], wish: [0.45, 'bell'],
-  chop: [0.45, 'wood2', 'hit'], mine: [0.42, 'hammer', 'hit2'], forge: [0.58, 'hammer'],
-  gatherReady: [0.32, 'ui'], gatherMiss: [0.40, 'switchOff'], door: [0.34, 'door'],
-  ui: [0.31, 'ui'], hover: [0.18, 'hover'], interact: [0.44, 'interact'], photo: [0.46, 'shutter'],
-  chat: [0.35, 'bell'], emote: [0.42, 'click'], warn: [0.48, 'warn'],
-  bagRustle: [0.5, 'cloth2'], equip: [0.59, 'equip'], pickup: [0.59, 'coin'],
+  chop: [0.45, 'wood2', 'hit'], mine: [0.42, 'hammer', 'hit2'], forge: [0.36, 'hammer'],
+  gatherReady: [0.32, 'ui'], gatherMiss: [0.26, 'switchOff'], door: [0.34, 'door'],
+  ui: [0.31, 'ui'], hover: [0.11, 'hover'], interact: [0.44, 'interact'], photo: [0.46, 'shutter'],
+  chat: [0.18, 'gem'], emote: [0.42, 'click'], warn: [0.48, 'warn'],
+  bagRustle: [0.32, 'cloth2'], equip: [0.49, 'equip'], pickup: [0.44, 'coin'],
   drop0: [0.30, 'coin'], drop1: [0.43, 'gem'], drop2: [0.63, 'treasure'], drop3: [0.73, 'reward'],
-  xpGem: [0.22, 'gem'], orb: [0.47, 'heal'], flask: [0.57, 'flask'],
+  xpGem: [0.18, 'gem'], orb: [0.47, 'heal'], flask: [0.57, 'flask'],
   bolt: [0.55, 'fire'], slam: [0.54, 'hit', 'shield'], wisp: [0.46, 'light'],
   meteor: [0.62, 'thunder'], nova: [0.58, 'iceCast'], prism: [0.52, 'prism'],
   perfect: [0.54, 'prism'],
