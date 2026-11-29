@@ -55,7 +55,7 @@ export function canRunCombatInput(player, kind, slot) {
   if (roll > 0) return false;
   if (kind === 'roll') return cds.roll <= 0 && !air && !climbing;
   if (cds.action > 0) return false;
-  if (kind === 'attack') return cds.atk <= 0;
+  if (kind === 'attack') return cds.atk <= 0 && !player.fsm?.activePayload;
   return (skillCds[slot] || 0) <= 0;
 }
 
@@ -70,6 +70,7 @@ export class ActionStateMachine {
     this.phase = ACTION_PHASES.NONE;
     this.elapsed = 0;
     this.timeline = null;
+    this.activePayload = null;
     this.buffer = null; // { action, ttl, payload }
     this.coyoteT = 0;
     this.grounded = true;
@@ -106,6 +107,7 @@ export class ActionStateMachine {
       this.phase = ACTION_PHASES.NONE;
       this.elapsed = 0;
       this.timeline = null;
+      this.discardActivePayload();
       this.buffer = null;
       this.invulnerable = false;
       return true;
@@ -117,6 +119,7 @@ export class ActionStateMachine {
       this.phase = ACTION_PHASES.NONE;
       this.elapsed = 0;
       this.timeline = null;
+      this.discardActivePayload();
       this.invulnerable = false;
       return true;
     }
@@ -125,7 +128,7 @@ export class ActionStateMachine {
   }
 
   // The game calls this after checking its existing input and cooldown rules.
-  startAction(nextState, customTimeline = null) {
+  startAction(nextState, customTimeline = null, activePayload = null) {
     if (this.isLocked()) return false;
     const baseTl = this.timelines[nextState];
     if (!baseTl) return false;
@@ -137,10 +140,15 @@ export class ActionStateMachine {
 
     this.state = nextState;
     this.timeline = tl;
+    this.activePayload = activePayload;
     this.elapsed = 0;
     this.phase = tl.startup > 0 ? ACTION_PHASES.STARTUP : ACTION_PHASES.ACTIVE;
     this.invulnerable = nextState === ACTION_STATES.ROLL && this.phase === ACTION_PHASES.ACTIVE;
     return true;
+  }
+
+  discardActivePayload() {
+    this.activePayload = null;
   }
 
   tick(dt, { moving = false, grounded = true } = {}) {
@@ -156,12 +164,18 @@ export class ActionStateMachine {
 
     if (this.state === ACTION_STATES.DEAD) {
       this.invulnerable = false;
-      return { consumedBuffer: null };
+      return { consumedBuffer: null, activePayload: null };
     }
 
+    let activePayload = null;
     if (this.timeline) {
       this.elapsed += step;
       const { startup, active, recovery } = this.timeline;
+      // A long frame may cross the whole active phase. Consume the payload at most once.
+      if (this.activePayload !== null && this.elapsed >= startup) {
+        activePayload = this.activePayload;
+        this.discardActivePayload();
+      }
       const total = startup + active + recovery;
       if (this.elapsed < startup) {
         this.phase = ACTION_PHASES.STARTUP;
@@ -190,7 +204,7 @@ export class ActionStateMachine {
         this.buffer = null;
       }
     }
-    return { consumedBuffer };
+    return { consumedBuffer, activePayload };
   }
 
   canCoyoteJump() {

@@ -1106,6 +1106,7 @@ export class Game {
   get zone() { if (this.field) return 'field:' + this.field; if (this.depth >= 0 && this.state !== 'title' && this.dungeon.run?.id != null) return `dungeon:${this.dungeon.run.id}:${this.depth}`; return this.state === 'title' ? 'title' : this.depth === -2 ? 'harbor' : this.depth < 0 ? 'town' : `run:${(!this.caveRun && this.party) || 'solo' + (this.net.id || '')}:${this.depth}`; }
   biomeFor(depth) { return depth >= 9 ? 3 : ((Math.floor(depth / 3) + (FIELDS[this.originField]?.biome || 0)) % 4); }
   loadRoom(depth, reward, title = false, extra = {}) {
+    this.player.fsm?.discardActivePayload();
     this.dungeon.roomChanged();
     this.audio.setGlide(false);
     this.depth = depth; this.reward = reward; this.exitCooldown = 1.6;
@@ -2114,6 +2115,7 @@ export class Game {
       return;
     }
     const cave = this.caveRun;
+    this.player.fsm?.discardActivePayload();
     this.state = 'dead'; if (!this.field) this.bankRun(1);
     const lostSpoils = this.field && this.tide?.sv ? loseSpoilsOnDeath(this.tide.sv) : { lostCoins: 0, lostShards: 0 };
     const lost = cave ? 0 : leaveGrave(this); this.audio.sfx('dead'); this.audio.setMusic('title', 0);
@@ -2408,20 +2410,28 @@ export class Game {
     const aps = pace.attacksPerSecond * (1 + effSpd / 100);
     p.cds.atk = 1 / aps;
     p.cds.action = pace.recovery * 0.55;
-    p.fsm?.startAction(ACTION_STATES.ATTACK);
     this.ambushTrial?.event('attack');
     const dir = this.aimDir(); p.facing = Math.atan2(dir.x, dir.y);
     const growthRank = this.attackGrowthRank();
     const alternateGrowth = growthRank > 0 && this.growthPrototype === 'progression' &&
       growthUsesAlternate(this.meta.p, this.character?.job);
     p.swing = 1; p.swingT = 0.18; p.swingCount++;
-    this.audio.sfx(WEAPON_CUES[this.meta.p.weapon] || 'staffSwing', p.swingCount % 2 ? 1 : 1.1);
+    const weapon = this.meta.p.weapon;
+    const swing = { weapon, dir, growthRank, alternateGrowth, swingCount: p.swingCount };
+    const timed = isMeleeWeapon(weapon) && !p.air && !p.climbing && p.fsm;
+    p.fsm?.startAction(ACTION_STATES.ATTACK, null, timed ? swing : null);
+    this.audio.sfx(WEAPON_CUES[weapon] || 'staffSwing', p.swingCount % 2 ? 1 : 1.1);
     this.markCombatPose(this.meta.p.weapon || 'staff');
     const attack = !p.air && p.walkT > 0 ? 'runAttack' : 'attack';
     p.heroRig?.play(attack, { once: true, speed: 1.25 * pace.animation, fade: 0.045 });
+    if (!timed) this.resolveBasicAttack(swing);
+  }
+  resolveBasicAttack({ weapon, dir, growthRank, alternateGrowth, swingCount }) {
+    const p = this.player;
+    if (weapon !== this.meta.p.weapon) return;
     if (p.souls?.combat?.id === 'thorn' && (this._thornSoulCd || 0) <= this.time) {
       this._thornSoulCd = this.time + 1.1;
-      if (isMeleeWeapon(this.meta.p.weapon)) {
+      if (isMeleeWeapon(weapon)) {
         const cx = p.pos.x + dir.x * 1.4, cz = p.pos.z + dir.y * 1.4;
         this.shockRing(cx, cz, 2.8, this.rollDamage(0.55, false), 0x78d464, 0, { poison: 2.5, isTrigger: true });
         this.vfx?.spawnSlash(p.pos.x, p.y, p.pos.z, Math.atan2(dir.x, dir.y), { clean: true, theme: 'poison', scale: 2.4 });
@@ -2434,12 +2444,12 @@ export class Game {
       }
     }
     // 滑翔俯衝斬擊（Gliding Plunge Dive）：滑翔中按左鍵急速俯衝落地引發大範圍衝擊波
-    if (p.gliding && this.meta.p.weapon !== 'bow' && !p.plunge) {
+    if (p.gliding && weapon !== 'bow' && !p.plunge) {
       p.plunge = true; p.vy = -19; p.gliding = false;
       this.audio.sfx('roll');
       this.fx.burst(p.pos.x, p.y + 0.5, p.pos.z, 10, { c: [0x7ae8ff, 0xffffff], s: 0.12, speed: 4, up: 1, life: 0.35 });
     }
-    if (this.meta.p.weapon === 'bow') {
+    if (weapon === 'bow') {
       p.rangedCommitT = 0.24;
       onBasicHit(this, 'bow');
       const arrow = { speed: 21, mult: p.air ? 1.15 : .85, color: p.air ? 0x8ef0ff : 0xebd69f, size: .09, life: .85, airShot: p.air };
@@ -2463,7 +2473,7 @@ export class Game {
       } else this.fireProj(p.pos, dir, arrow);
       return;
     }
-    const comboStep = ((p.swingCount - 1) % 3) + 1;
+    const comboStep = ((swingCount - 1) % 3) + 1;
     const job = this.character?.job ?? 0;
     const lunge = meleeLungeDistance(comboStep, p.postRollT || 0);
     if (lunge > 0 && !p.air) {
@@ -2476,7 +2486,7 @@ export class Game {
     let hitAny = false;
     const cover = this.ambushTrial?.cover;
     const guardWaveHits = growthRank > 0 && job === 0 &&
-      this.meta.p.weapon === 'shield' && comboStep === 3 && !p.air ? new Set() : null;
+      weapon === 'shield' && comboStep === 3 && !p.air ? new Set() : null;
     for (const e of this.enemies) {
       if (e.dead || hitsAmbushCover(cover, p.pos.x, p.y + 0.6, p.pos.z, e.pos.x, e.pos.z)) continue;
       tmp2.set(e.pos.x - p.pos.x, e.pos.z - p.pos.z);
@@ -2548,7 +2558,7 @@ export class Game {
         this.shockRing(p.pos.x + dir.x * 1.6, p.pos.z + dir.y * 1.6, 2.6, this.rollDamage(1.25), 0xff8eb8, 0.3, { leech: 4, isTrigger: true });
       }
     }
-    if (this.has('moon') && p.swingCount % 4 === 0) this.shockRing(p.pos.x, p.pos.z, 4.5 * (1 + p.stats.area / 100), this.rollDamage(0.8), 0xd8e0ff);
+    if (this.has('moon') && swingCount % 4 === 0) this.shockRing(p.pos.x, p.pos.z, 4.5 * (1 + p.stats.area / 100), this.rollDamage(0.8), 0xd8e0ff);
     if (p.specials.has('sweepWave')) this.fireProj(p.pos, dir, { speed: 13, mult: 0.8, pierce: 99, color: 0xfff2c0, size: 0.4, wave: true, life: 0.6 });
   }
   gainClassRes(amt = 1) {
@@ -3533,9 +3543,10 @@ export class Game {
   }
   updateVertical(dt, mv) {
     const p = this.player, W = this.world;
-    const g = W.gh(p.pos.x, p.pos.z);
     const want = mv.lengthSq() > 0.01;
-    p.fsm?.tick(dt, { moving: want, grounded: !p.air && !p.climbing });
+    const action = p.fsm?.tick(dt, { moving: want, grounded: !p.air && !p.climbing });
+    if (action?.activePayload) this.resolveBasicAttack(action.activePayload);
+    const g = W.gh(p.pos.x, p.pos.z);
     const maxStam = p.maxStamina || this.meta.maxStamina || 100;
     if (p.stamDelay > 0) p.stamDelay = Math.max(0, p.stamDelay - dt);
     // 支援攀爬至超高雲崖（最高落差 18.0m）
@@ -4000,6 +4011,7 @@ export class Game {
     this.audio.sfx('interact'); this.ui.openPanel(s.kind); return true;
   }
   enterInterior(kind) {
+    this.player.fsm?.discardActivePayload();
     this.mapPin = null;
     this.audio.sfx('door');
     this.savedTown = { pos: this.player.pos.clone(), facing: this.player.facing, spots: this.spots, simCount: getSimConfig(this).count };
@@ -4023,6 +4035,7 @@ export class Game {
   }
   exitInterior() {
     if (!this.interior) return;
+    this.player.fsm?.discardActivePayload();
     this.mapPin = null;
     this.audio.sfx('door');
     this.scene.remove(this.interior.group); disposeObj3D(this.interior.group); this.interior = null;
