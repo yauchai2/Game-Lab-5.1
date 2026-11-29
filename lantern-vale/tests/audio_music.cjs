@@ -36,6 +36,8 @@ const imp = f => import(pathToFileURL(path.join(__dirname, '../src', f)));
   assert.equal(M.themeKeyFor({ field: 16, biomeKey: 'gothic' }), 'gothic');
   assert.equal(M.musicTrackFor('mirefog', 3), 'battle');
   assert.equal(M.musicTrackFor('town', 3), 'town');
+  assert.equal(M.musicTrackFor('ember'), 'cave');
+  assert.equal(M.musicTrackFor('ember', 3), 'battle');
   assert.equal(M.musicTrackFor('boss', 3), 'boss');
   assert.ok(M.DIM_FILTER_HZ.every((hz, i) => i === 0 || hz < M.DIM_FILTER_HZ[i - 1]));
 
@@ -51,11 +53,16 @@ const imp = f => import(pathToFileURL(path.join(__dirname, '../src', f)));
   for (const sample of Object.values(CAST_ACCENTS).flat()) {
     assert.doesNotMatch(provenance.effects[sample].source, /dog-|slightscream|alarm/i);
   }
+  assert.deepEqual(new Set(Object.keys(M.MUSIC_PLAYBACK)), cueFiles);
   for (const [track, { start, gain }] of Object.entries(M.MUSIC_PLAYBACK)) {
     assert.ok(cueFiles.has(track) && start >= 0 && start < 5 && gain > 0 && gain <= 1);
   }
   for (const cue of Object.values(WEAPON_CUES)) assert.ok(SFX[cue]);
-  assert.ok(SFX.woodBump[0] <= 0.15 && SFX.woodBump[0] < SFX.kick[0], 'Wood contacts stay below other impacts');
+  assert.ok(SFX.woodBump[0] <= 0.12 && SFX.ballTap[0] <= 0.15, 'Town prop cues stay quiet');
+  assert.ok(SFX.coverHit[0] > SFX.woodBump[0], 'Cover deflection is clearer than a wood tap');
+  assert.deepEqual(SFX.ballTap.slice(1), ['cloth1']);
+  assert.notDeepEqual(FOOTSTEPS.stone, FOOTSTEPS.wood);
+  assert.ok(FOOTSTEPS.ice.every(sample => provenance.effects[sample].pack === 'snow'));
   assert.deepEqual(SFX.woodBump.slice(1), ['wood2']);
   requireClips('glide loop', ['windLoop']);
   for (const file of fs.readdirSync(path.join(__dirname, '../src')).filter(name => name.endsWith('.js') && name !== 'audio.js')) {
