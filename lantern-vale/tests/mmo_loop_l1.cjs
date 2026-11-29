@@ -102,6 +102,13 @@ const src = rel => pathToFileURL(path.resolve(__dirname, '../src', rel)).href;
   const trackedGoal = loop.recommendNextPowerSpike(tracked, {}, 1);
   assert.equal(trackedGoal.kind, 'target_farm', 'A chosen recipe takes priority over zone mastery');
   assert.equal(trackedGoal.recipeId, 'rec_tusk_staff');
+  assert.equal(trackedGoal.action, 'map');
+  assert.equal(trackedGoal.fieldId, 1);
+  assert.match(trackedGoal.detail, /晨光草原.*岩背野豬/);
+  assert.equal(loop.recipeMaterialSource('moth_dust').fieldId, 3);
+  assert.equal(loop.recipeMaterialSource('sky_feather').fieldId, 7);
+  assert.equal(loop.recipeMaterialSource('boss_heart').fieldId, 1);
+  assert.equal(loop.recipeMaterialSource('ore'), null);
   loop.setTrackedRecipe(tracked, null);
   assert.equal(loop.recommendNextPowerSpike(tracked, {}, 1).kind, 'zone_mastery');
 

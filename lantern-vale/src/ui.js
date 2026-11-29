@@ -233,7 +233,7 @@ export class UI {
         if (sp?.action === 'char') this.toggleChar(game, 'stats', true);
         else if (sp?.action === 'workshop') this.openPanel('workshop', { recipeId: sp.recipeId || null });
         else if (sp?.action === 'forge') this.openPanel('forge');
-        else if (sp?.action === 'map') this.openMap?.();
+        else if (sp?.action === 'map') this.openMap?.(sp.fieldId || null);
         return;
       }
       const rew = claimChapterReward(game.meta.p);
@@ -1327,7 +1327,8 @@ export class UI {
       const showRegionQuest = g.state === 'play' && !g.interior && !g.photoMode && !g.caveRun && !openingStep(g.meta.p);
       const rl = showRegionQuest ? trackerLine(g.meta.p, g.field || 0) : null;
       const sp = showRegionQuest ? p.nextPowerSpike : null;
-      const line = rl ? `🗺️ ${rl.title} · ${rl.text}` : sp ? `${sp.icon} ${sp.title} · ${sp.detail}` : null;
+      const tracked = g.meta.p.trackedRecipeId && sp?.recipeId === g.meta.p.trackedRecipeId;
+      const line = tracked ? `${sp.icon} ${sp.title} · ${sp.detail}` : rl ? `🗺️ ${rl.title} · ${rl.text}` : sp ? `${sp.icon} ${sp.title} · ${sp.detail}` : null;
       if (line && qr.textContent !== line) qr.textContent = line;
       qr.hidden = !line;
     }

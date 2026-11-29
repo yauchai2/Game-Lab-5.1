@@ -231,6 +231,18 @@ export function setTrackedRecipe(profile, recipeId) {
   return rec;
 }
 
+// Source suggestions use actual field spawn rules; the meadow has mixed camps.
+export function recipeMaterialSource(key) {
+  const mat = MONSTER_MATS[key];
+  if (!mat) return null;
+  if (key === 'boss_heart') return { fieldId: 1, text: '擊敗區域守護獸有機會取得', guaranteed: false };
+  const meadowSpecies = ['slime', 'thorn', 'boar'];
+  const fieldId = meadowSpecies.includes(mat.from) ? 1 : FIELDS.findIndex(f => f?.beast === mat.from);
+  if (fieldId < 1) return null;
+  const names = { slime: '苔團', thorn: '棘木靈', boar: '岩背野豬', moth: '暮光蛾', skyray: '雲翼飛鰩', golem: '重岩魔像' };
+  return { fieldId, text: `在${FIELDS[fieldId].name}狩獵${names[mat.from] || '魔物'}有機會取得`, guaranteed: false };
+}
+
 export function getTargetFarmSpec(profile) {
   if (!profile) return null;
   const lv = Math.max(1, profile.level || 1);
@@ -361,7 +373,8 @@ export function recommendNextPowerSpike(profile, equip = {}, currentField = 0) {
 
   // Priority 5: Chase target recipe missing materials
   if (farm && !farm.ready && farm.missing.length) {
-    const topMiss = farm.missing[0];
+    const topMiss = farm.missingMats[0] || farm.missing[0];
+    const source = recipeMaterialSource(topMiss.key);
     const matDef = MONSTER_MATS[topMiss.key];
     const label = matDef ? `${matDef.icon}${matDef.name}` : topMiss.key === 'ore' ? '⛏️星紋礦' : topMiss.key === 'wood' ? '🪵香杉木' : topMiss.key === 'coins' ? '🪙金幣' : topMiss.key === 'shards' ? '💎星砂' : topMiss.key;
     return {
@@ -369,10 +382,11 @@ export function recommendNextPowerSpike(profile, equip = {}, currentField = 0) {
       urgency: 65,
       icon: '🎯',
       title: `目標打造【${farm.recipe.name}】`,
-      detail: matDef ? `尚缺 ${label} ×${topMiss.count}，擊敗對應魔物累積保底` : `尚缺 ${label} ×${topMiss.count}`,
+      detail: source ? `尚缺 ${label} ×${topMiss.count} · ${source.text}` : `尚缺 ${label} ×${topMiss.count}`,
+      fieldId: source?.fieldId || null,
       progress: 0.5,
       recipeId: farm.recipe.id,
-      action: 'field',
+      action: 'map',
     };
   }
 
