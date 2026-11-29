@@ -154,6 +154,67 @@ const { chromium } = require('playwright');
       } finally { g.fireProj = fire; g.meta.p.weapon = originalWeapon; g.enterTown(); }
     });
     assert.deepEqual(bowTiming, { before: 0, active: 1, after: 1, canceled: 0, changedRoom: 0 });
+    const aerialTiming = await page.evaluate(() => {
+      const g = __game, p = g.player, originalWeapon = g.meta.p.weapon;
+      const originalHit = g.hitEnemy, originalFire = g.fireProj;
+      let hits = 0, arrows = 0;
+      const target = g.spawnEnemy('slime', { x: p.pos.x, z: p.pos.z + 1.4 }, false);
+      g.hitEnemy = function (enemy, hit, x, z, opts) {
+        if (enemy === target && opts?.isMelee) hits++;
+        return originalHit.call(this, enemy, hit, x, z, opts);
+      };
+      g.fireProj = function (...args) { arrows++; return originalFire.apply(this, args); };
+      const tick = dt => g.updateVertical(dt, { lengthSq: () => 0 });
+      const setup = weapon => {
+        g.meta.p.weapon = weapon; p.souls.combat = p.souls.mobility = null;
+        g.enemies = [target];
+        p.pos.y = p.y = g.world.gh(p.pos.x, p.pos.z) + 3; p.air = true;
+        p.vy = 0; p.climbing = p.gliding = p.plunge = false;
+        p.roll = p.cds.action = p.cds.atk = p.cds.roll = 0; p.swingCount = 0;
+        p.stamina = p.maxStamina; p.inputBuf = null; p.fsm.reset();
+        target.pos.set(p.pos.x, p.y, p.pos.z + 1.4); target.hp = target.maxHp = 1000;
+        g.aim.copy(target.pos); hits = arrows = 0;
+      };
+      try {
+        return ['bow', 'blades', 'shield'].map(weapon => {
+          setup(weapon); g.tryAttack(); tick(0.05);
+          const before = { hits, arrows };
+          tick(0.011); const active = { hits, arrows };
+          tick(0.1); const after = { hits, arrows };
+          setup(weapon); g.tryAttack();
+          p.y = p.pos.y = g.world.gh(p.pos.x, p.pos.z) + 0.001; p.vy = -1;
+          tick(0.01); tick(0.1);
+          const landing = { hits, arrows, grounded: !p.air };
+          setup(weapon); g.tryAttack(); g.loadRoom(g.depth, null); tick(0.1);
+          const transition = { hits, arrows };
+          setup(weapon); p.gliding = true; p.vy = -1; g.keys[' '] = true;
+          g.tryAttack(); tick(0.061);
+          const glide = { plunged: p.plunge, arrows };
+          tick(0.01);
+          glide.stillPlunging = p.plunge && p.vy < -10 && !p.gliding;
+          delete g.keys[' '];
+          setup(weapon); p.gliding = true; p.vy = -1;
+          g.tryAttack(); tick(0.061);
+          const stoppedGlide = p.plunge;
+          return { weapon, before, active, after, landing, transition, glide, stoppedGlide };
+        });
+      } finally {
+        delete g.keys[' ']; g.hitEnemy = originalHit; g.fireProj = originalFire; g.meta.p.weapon = originalWeapon;
+        g.enterTown();
+      }
+    });
+    for (const result of aerialTiming) {
+      const expected = result.weapon === 'bow' ? { hits: 0, arrows: 1 } : { hits: 1, arrows: 0 };
+      assert.deepEqual(result.before, { hits: 0, arrows: 0 }, result.weapon + ' startup');
+      assert.deepEqual(result.active, expected, result.weapon + ' active');
+      assert.deepEqual(result.after, expected, result.weapon + ' resolves once');
+      assert.deepEqual(result.landing, { hits: 0, arrows: 0, grounded: true });
+      assert.deepEqual(result.transition, { hits: 0, arrows: 0 });
+      assert.equal(result.glide.plunged, result.weapon !== 'bow');
+      assert.equal(result.glide.stillPlunging, result.weapon !== 'bow');
+      assert.equal(result.glide.arrows, result.weapon === 'bow' ? 1 : 0);
+      assert.equal(result.stoppedGlide, false);
+    }
     const key = await page.evaluate(() => {
       const g = __game;
       g.meta.p.level = 17;
