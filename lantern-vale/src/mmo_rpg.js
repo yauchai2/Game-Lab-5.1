@@ -130,13 +130,20 @@ export function enhanceItem(profile, item, rng = Math.random, useCharm = false) 
   const info = enhanceInfo(cur, curFs, smithLv);
   if (info.max) return { ok: false, reason: '已達 +10 最高精煉' };
   const mats = profile.mats || (profile.mats = {});
+  const goods = profile.goods || (profile.goods = { wood: 0, ore: 0, fish: 0 });
+  const oreHave = Number.isFinite(goods.ore) && Number.isFinite(mats.ore)
+    ? (profile._oreSynced ? goods.ore : (goods.ore === mats.ore ? goods.ore : goods.ore + mats.ore))
+    : Number.isFinite(goods.ore) ? goods.ore : (mats.ore || 0);
   if ((profile.coins || 0) < info.coins) return { ok: false, reason: `需要 🪙${info.coins} 金幣` };
-  if ((mats.ore || 0) < info.ore) return { ok: false, reason: `需要 ⛏️${info.ore} 星紋礦` };
+  if (oreHave < info.ore) return { ok: false, reason: `需要 ⛏️${info.ore} 星紋礦` };
   if ((profile.shards || 0) < info.shards) return { ok: false, reason: `需要 💎${info.shards} 星砂` };
   const wantCharm = useCharm && info.downgradeOnFail && (profile.protectCharms || 0) > 0;
 
   profile.coins -= info.coins;
-  mats.ore -= info.ore;
+  const oreLeft = Math.max(0, oreHave - info.ore);
+  mats.ore = oreLeft;
+  goods.ore = oreLeft;
+  profile._oreSynced = true;
   profile.shards -= info.shards;
   if (wantCharm) profile.protectCharms--;
 
@@ -215,7 +222,11 @@ export function claimGuildBounty(profile, bountyId) {
   profile.bountyProg[def.statKey] -= def.need;
   profile.coins = (profile.coins || 0) + def.reward.coins;
   profile.mats = profile.mats || {};
-  profile.mats.ore = (profile.mats.ore || 0) + def.reward.ore;
+  profile.goods = profile.goods || { wood: 0, ore: 0, fish: 0 };
+  const baseOre = Math.max(profile.mats.ore || 0, profile.goods.ore || 0);
+  profile.mats.ore = baseOre + def.reward.ore;
+  profile.goods.ore = profile.mats.ore;
+  profile._oreSynced = true;
   profile.protectCharms = (profile.protectCharms || 0) + (def.reward.charms || 0);
   const prevLv = getGuildRepInfo(profile).lv;
   profile.guildRep = (profile.guildRep || 0) + (def.reward.rep || 0);
@@ -372,6 +383,11 @@ export function craftMonsterGear(profile, recipeId, fmtResolver = (k => v => `${
   profile.shards = (profile.shards || 0) - (c.shards || 0);
   profile.goods = profile.goods || { wood: 0, ore: 0, fish: 0 };
   for (const [k, need] of Object.entries(c.goods || {})) profile.goods[k] -= need;
+  if (c.goods && 'ore' in c.goods) {
+    profile.mats = profile.mats || {};
+    profile.mats.ore = Math.max(0, profile.goods.ore || 0);
+    profile._oreSynced = true;
+  }
   profile.mMats = profile.mMats || {};
   for (const [k, need] of Object.entries(c.mMats || {})) profile.mMats[k] -= need;
   const item = {

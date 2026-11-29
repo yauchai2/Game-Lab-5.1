@@ -104,12 +104,14 @@ export function awardKill(g, enemy) {
   const upwardMul = (!autoOn && lvDiff >= 3 && lvDiff <= 5) ? 1.25 : 1;
   const hotspotMul = (!autoOn && g.field && g.hotspots && getFieldHotspot(g.field, g.hotspots)?.kind === 'gold_tide') ? 1.4 : 1;
   const ferryMul = ((p.ferryBuffUntil || 0) > Date.now()) ? 1.1 : 1;
-  const mult = (g.isNight ? 1.25 : 1) * (p.guildName ? 1.1 : 1) * (autoOn ? 0.30 : sparkMul) * upwardMul * hotspotMul * ferryMul;
+  const feverXpMul = (!autoOn && g.player?.feverBonuses?.xpMult) ? g.player.feverBonuses.xpMult : 1;
+  const feverCoinMul = (!autoOn && g.player?.feverBonuses?.coinMult) ? g.player.feverBonuses.coinMult : 1;
+  const mult = (g.isNight ? 1.25 : 1) * (p.guildName ? 1.1 : 1) * (autoOn ? 0.30 : sparkMul) * upwardMul * hotspotMul * ferryMul * feverXpMul;
   // 經典慢熱 MMORPG 練等曲線：前期不再打 3 隻怪就升級，需紮實狩獵累積！
   const xpGain = Math.max(1, Math.round((6 + level * (enemy.elite ? 3 : 1.2)) * mult));
   const rawCoins = enemy.elite ? 5 : 2;
   const greedMul = 1 + (g.player?.runeBonuses?.coinBonus || 0) / 100;
-  const coinGain = autoOn ? (Math.random() < 0.30 ? Math.max(1, Math.round(rawCoins * 0.5)) : 0) : Math.round(rawCoins * sparkMul * greedMul);
+  const coinGain = autoOn ? (Math.random() < 0.30 ? Math.max(1, Math.round(rawCoins * 0.5)) : 0) : Math.round(rawCoins * sparkMul * greedMul * feverCoinMul);
   grantExperience(g, xpGain);
   p.coins += coinGain;
   p.species[enemy.type] = (p.species[enemy.type] || 0) + 1;
@@ -128,6 +130,7 @@ export function awardKill(g, enemy) {
       if (dropMat) {
         matGain = enemy.elite ? (Math.random() < 0.5 ? 2 : 1) : 1;
         p.goods[material] += matGain;
+        if (material === 'ore') { p.mats = p.mats || {}; p.mats.ore = p.goods.ore; p._oreSynced = true; }
       }
       let gotKey = false;
       if ((enemy.elite || enemy.legendary) && Math.random() < 0.15) {
@@ -769,8 +772,10 @@ export function useFieldSpot(g,s) {
       const base = (g.worldEvent ? 4 : 3) + (p.guildName ? 1 : 0);
       const yieldCount = (perfect ? base * 2 : base) * (bonusDouble ? 2 : 1);
       p.goods[s.kind] += yieldCount; p.timers[key] = Date.now() + 30000; s.mesh.visible = false;
+      if (s.kind === 'ore') { p.mats = p.mats || {}; p.mats.ore = p.goods.ore; p._oreSynced = true; }
       p.bountyProg = p.bountyProg || {};
       p.bountyProg.gathers = (p.bountyProg.gathers || 0) + 1;
+      g.onFieldGather?.();
       g.vfx?.spawnLifeSkillFx(s.kind, s.x, g.world?.gh?.(s.x, s.z) || 0, s.z);
       const lifeUp = grantLifeXp(p, s.kind, perfect ? 22 : 12);
       addDailyActivity(p, 5);
@@ -843,6 +848,7 @@ export function craft(g) {
   const p = g.meta.p;
   if (p.goods.ore < 3 || p.goods.wood < 2) return false;
   p.goods.ore -= 3; p.goods.wood -= 2;
+  p.mats = p.mats || {}; p.mats.ore = p.goods.ore; p._oreSynced = true;
   const it = makeItem(Math.random, Math.floor(p.level / 3), 2);
   const old = g.player.equip[it.slot];
   if (old) addGearToBag(p, old);
