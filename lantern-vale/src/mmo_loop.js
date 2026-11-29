@@ -233,6 +233,13 @@ export function setTrackedRecipe(profile, recipeId) {
 
 // Source suggestions use actual field spawn rules; the meadow has mixed camps.
 export function recipeMaterialSource(key) {
+  const basicSources = {
+    wood: '在晨光草原尋找香杉木採集點，靠近後按 F 砍伐',
+    ore: '在晨光草原尋找星紋礦採集點，靠近後按 F 開採',
+    fish: '在晨光草原尋找溪銀魚採集點，靠近後按 F 垂釣',
+    coins: '在晨光草原擊敗魔物可獲得金幣',
+  };
+  if (basicSources[key]) return { fieldId: 1, text: basicSources[key], guaranteed: false };
   const mat = MONSTER_MATS[key];
   if (!mat) return null;
   if (key === 'boss_heart') return { fieldId: 1, text: '擊敗區域守護獸有機會取得', guaranteed: false };

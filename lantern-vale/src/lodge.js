@@ -202,6 +202,15 @@ export function buildLodge(g, body, title, kind, recipeId = null) {
         const costInfo = document.createElement('small');
         costInfo.textContent = `配方需求 ${costStr.trim()} · ${rec.desc}`;
         row.firstElementChild.append(document.createElement('br'), costInfo);
+        if (tracking) {
+          const tips = missing.filter(item => !MONSTER_MATS[item.key])
+            .map(item => recipeMaterialSource(item.key)?.text).filter(Boolean);
+          if (tips.length) {
+            const sourceInfo = document.createElement('small');
+            sourceInfo.textContent = tips.join(' · ');
+            row.firstElementChild.append(document.createElement('br'), sourceInfo);
+          }
+        }
         if (rec === preferred) {
           const sources = [];
           if (missing.some(({ key }) => key === 'ore')) sources.push('星紋礦可開採或向拍賣行購買');

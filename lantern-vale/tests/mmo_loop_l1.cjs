@@ -108,7 +108,15 @@ const src = rel => pathToFileURL(path.resolve(__dirname, '../src', rel)).href;
   assert.equal(loop.recipeMaterialSource('moth_dust').fieldId, 3);
   assert.equal(loop.recipeMaterialSource('sky_feather').fieldId, 7);
   assert.equal(loop.recipeMaterialSource('boss_heart').fieldId, 1);
-  assert.equal(loop.recipeMaterialSource('ore'), null);
+  assert.equal(loop.recipeMaterialSource('ore').fieldId, 1);
+  assert.match(loop.recipeMaterialSource('wood').text, /按 F 砍伐/);
+  assert.match(loop.recipeMaterialSource('coins').text, /擊敗魔物/);
+  assert.equal(loop.recipeMaterialSource('unknown'), null);
+  const coinGoal = { level: 1, coins: 0, goods: { wood: 2 }, mMats: { slime_gel: 3 }, trackedRecipeId: 'rec_t1_cloak' };
+  assert.match(loop.recommendNextPowerSpike(coinGoal, {}, 1).detail, /擊敗魔物/);
+  coinGoal.coins = 65;
+  coinGoal.goods.wood = 0;
+  assert.match(loop.recommendNextPowerSpike(coinGoal, {}, 1).detail, /按 F 砍伐/);
   loop.setTrackedRecipe(tracked, null);
   assert.equal(loop.recommendNextPowerSpike(tracked, {}, 1).kind, 'zone_mastery');
 
