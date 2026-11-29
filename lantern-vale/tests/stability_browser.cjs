@@ -207,6 +207,38 @@ const { chromium } = require('playwright');
     assert.deepEqual(fallbackWispTiming.replaced, { same: true, cd: 0 });
     assert.deepEqual(fallbackWispTiming.locked, { same: true, cd: 0 });
     assert.deepEqual(fallbackWispTiming.cooling, { same: true, cd: 1 });
+    const rainTiming = await page.evaluate(() => {
+      const g = __game, p = g.player, saved = p.hotbar, originalWeapon = g.meta.p.weapon;
+      const board = [{ def: { id: 'rain', mana: 9, cd: 3.4 }, mod: { weaponAllowed: true, mana: 0, cdr: 0, dmgMult: 1, area: 0, multi: 0, supports: [] } }];
+      const tick = dt => g.updateVertical(dt, { lengthSq: () => 0 });
+      const prepare = () => {
+        p.hotbar = board; g.meta.p.weapon = 'bow'; p.mana = 100;
+        p.cds.action = p.cds.roll = p.roll = p.skillCds[0] = 0;
+        p.air = p.climbing = false; p.stamina = p.maxStamina; p.fsm.reset();
+      };
+      try {
+        prepare(); let base = g.decals.length; g.castHotbar(0); tick(0.07);
+        const startup = { decals: g.decals.length - base, mana: p.mana, cd: p.skillCds[0] };
+        tick(0.011);
+        const active = { decals: g.decals.length - base, mana: p.mana, cd: p.skillCds[0] };
+        tick(0.2); const after = g.decals.length - base;
+        prepare(); base = g.decals.length; g.castHotbar(0); tick(0.03); g.tryRoll(); tick(0.1);
+        const canceled = { decals: g.decals.length - base, mana: p.mana, cd: p.skillCds[0] };
+        prepare(); base = g.decals.length; g.castHotbar(0); p.hotbar = []; tick(0.081);
+        const replaced = { decals: g.decals.length - base, mana: p.mana, cd: p.skillCds[0] };
+        prepare(); board[0].mod.rainLane = true; base = g.decals.length; g.castHotbar(0); tick(0.081);
+        const lane = { decals: g.decals.length - base, mana: p.mana };
+        return { startup, active, after, canceled, replaced, lane };
+      } finally { p.hotbar = saved; g.meta.p.weapon = originalWeapon; g.enterTown(); }
+    });
+    assert.deepEqual(rainTiming.startup, { decals: 0, mana: 100, cd: 0 });
+    assert.equal(rainTiming.active.decals, 2);
+    assert.equal(rainTiming.active.mana, 91);
+    assert.ok(rainTiming.active.cd > 0);
+    assert.equal(rainTiming.after, 2);
+    assert.deepEqual(rainTiming.canceled, { decals: 0, mana: 100, cd: 0 });
+    assert.deepEqual(rainTiming.replaced, { decals: 0, mana: 100, cd: 0 });
+    assert.deepEqual(rainTiming.lane, { decals: 3, mana: 91 });
     const meleeTiming = await page.evaluate(() => {
       const g = __game, p = g.player;
       const originalWeapon = g.meta.p.weapon;

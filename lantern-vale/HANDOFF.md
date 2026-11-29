@@ -4,7 +4,7 @@
 
 此版合入木桶推撞與木地板混音調整、職業備份和任務修正，以及 PR 瀏覽器驗收。部署前執行 `npm run gate`，並核對本機、公開頁及開發模式的建置 ID。
 
-Iteration 12 將後備螢火護衛接到技能判定幀，並保留前搖取消時的原有護衛。此分支疊在 Iteration 5–11 的修正上。重跑 `npm run test:evolution`、`npm run gate` 及 `tests/stability_browser.cjs`，可驗證前搖、判定幀、取消與距離。下一輪盤點並選取一項普通技能處理判定時點，見 [戰鬥演化日誌](EVOLUTION_LOG.md)。
+Iteration 13 將星羽箭雨接到技能判定幀，並保留前搖取消時的法力與冷卻。此分支疊在 Iteration 5–12 的修正上。重跑 `npm run test:evolution`、`npm run gate` 及 `tests/stability_browser.cjs`，可驗證前搖、判定幀、取消與距離。下一輪量測星羽箭雨的實戰傷害及時間，見 [戰鬥演化日誌](EVOLUTION_LOG.md)。
 
 以草稿 PR 和 [開發與交接](docs/beaconfall/WORKFLOW.md) 記錄基準、可重現案例與驗收。下方為歷史記錄。
 
