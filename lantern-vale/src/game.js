@@ -2733,21 +2733,23 @@ export class Game {
       }
     }
   }
-  castHotbar(slotIdx, commitBolt = false) {
+  castHotbar(slotIdx, commitSkill = false) {
     const p = this.player, sk = p.hotbar?.[slotIdx];
-    if (!commitBolt && !canRunCombatInput(p, 'skill', slotIdx)) {
+    if (!commitSkill && !canRunCombatInput(p, 'skill', slotIdx)) {
       p.inputBuf = queueCombatInput(p.inputBuf, 'skill', slotIdx);
       return;
     }
     p.inputBuf = null;
-    if (!commitBolt && p.fsm && ((sk?.def?.id === 'bolt' && sk.mod.weaponAllowed !== false) || (!sk && slotIdx === 0))) {
-      const cost = sk ? skillManaCost(sk.def, sk.mod) : 8;
+    const delayedSkill = sk ? ['bolt', 'slam'].includes(sk.def?.id) && sk.mod.weaponAllowed !== false
+      : slotIdx === 0 || (slotIdx === 1 && p.skills.slam);
+    if (!commitSkill && p.fsm && delayedSkill) {
+      const cost = sk ? skillManaCost(sk.def, sk.mod) : slotIdx === 0 ? 8 : 0;
       if (p.mana < cost) {
         if (!this._noManaT || this.time - this._noManaT > 1) { this.ui.toast('法力不足', '#7fb2ff'); this.ui.status?.noMana(); this._noManaT = this.time; }
         return;
       }
-      if (!sk && p.cds.bolt > 0) return;
-      p.fsm.startAction(ACTION_STATES.SKILL, null, { kind: 'bolt', slotIdx, skill: sk || null, aerial: p.air });
+      if (!sk && (slotIdx === 0 ? p.cds.bolt : p.cds.slam) > 0) return;
+      p.fsm.startAction(ACTION_STATES.SKILL, null, { kind: 'skill', slotIdx, skill: sk || null, aerial: p.air });
       p.heroRig?.play('skill', { once: true, force: true, speed: 1.15 * this.combatPace().animation });
       return;
     }
@@ -2785,7 +2787,7 @@ export class Game {
     const rangerCharge = this.character?.job === 1 && talent.rank && p.talentCharge > this.time;
     const moving = p.vel.x * p.vel.x + p.vel.z * p.vel.z >= 1;
     const aimed = rangerCharge && talent.branch === 1 && !moving;
-    this.execPuzzleSkill(def.id, mod, aimed ? 1 + 0.035 * talent.rank : 1, false, commitBolt);
+    this.execPuzzleSkill(def.id, mod, aimed ? 1 + 0.035 * talent.rank : 1, false, commitSkill);
     if (aimed || (rangerCharge && talent.branch === 0 && moving)) {
       p.talentCharge = 0;
       if (!aimed) {
@@ -3554,7 +3556,7 @@ export class Game {
     });
   }
   resolveActionPayload(payload) {
-    if (payload.kind === 'bolt') {
+    if (payload.kind === 'skill') {
       const current = this.player.hotbar?.[payload.slotIdx] || null;
       if (current === payload.skill && (this.player.skillCds[payload.slotIdx] || 0) <= 0) this.castHotbar(payload.slotIdx, true);
       return;

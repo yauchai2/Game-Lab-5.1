@@ -104,6 +104,43 @@ const { chromium } = require('playwright');
       assert.deepEqual(result.insufficient, { casts: 0, mana: 0, cd: 0 });
       assert.deepEqual(result.replaced, { casts: 0, mana: 100 });
     }
+    const slamTiming = await page.evaluate(() => {
+      const g = __game, p = g.player, saved = p.hotbar, savedWeapon = g.meta.p.weapon;
+      const savedSkill = p.skills.slam, originalRing = g.shockRing;
+      const target = g.spawnEnemy('slime', { x: p.pos.x, z: p.pos.z + 1 }, false);
+      let impacts = 0;
+      g.shockRing = function (...args) { impacts++; return originalRing.apply(this, args); };
+      const tick = dt => g.updateVertical(dt, { lengthSq: () => 0 });
+      const setup = slots => {
+        p.hotbar = slots; p.skills.slam = true; g.meta.p.weapon = 'shield'; p.mana = 100;
+        p.cds.action = p.cds.slam = p.cds.roll = p.roll = 0; p.skillCds[1] = 0;
+        p.air = p.climbing = false; p.stamina = p.maxStamina; p.fsm.reset();
+        target.hp = target.maxHp = 10000; target.pos.set(p.pos.x, p.y, p.pos.z + 1);
+        g.enemies = [target]; g.aim.copy(target.pos); impacts = 0;
+      };
+      try {
+        const board = [null, { def: { id: 'slam', mana: 0, cd: 4.2 }, mod: { weaponAllowed: true, mana: 0, cdr: 0, dmgMult: 1, area: 0, multi: 0, supports: [] } }];
+        return [[], board].map(slots => {
+          setup(slots); g.castHotbar(1); tick(0.07);
+          const startup = { impacts, hp: target.hp, mana: p.mana, cd: slots.length ? p.skillCds[1] : p.cds.slam };
+          tick(0.011);
+          const active = { impacts, damaged: target.hp < 10000, mana: p.mana, cd: slots.length ? p.skillCds[1] : p.cds.slam };
+          tick(0.2); const total = impacts;
+          setup(slots); g.castHotbar(1); tick(0.03); g.tryRoll(); tick(0.1);
+          const canceled = { impacts, hp: target.hp, mana: p.mana, cd: slots.length ? p.skillCds[1] : p.cds.slam };
+          return { startup, active, total, canceled };
+        });
+      } finally { p.hotbar = saved; p.skills.slam = savedSkill; g.meta.p.weapon = savedWeapon; g.shockRing = originalRing; g.enterTown(); }
+    });
+    for (const result of slamTiming) {
+      assert.deepEqual(result.startup, { impacts: 0, hp: 10000, mana: 100, cd: 0 });
+      assert.equal(result.active.impacts, 1);
+      assert.equal(result.active.damaged, true);
+      assert.equal(result.active.mana, 100);
+      assert.ok(result.active.cd > 0);
+      assert.equal(result.total, 1);
+      assert.deepEqual(result.canceled, { impacts: 0, hp: 10000, mana: 100, cd: 0 });
+    }
     const meleeTiming = await page.evaluate(() => {
       const g = __game, p = g.player;
       const originalWeapon = g.meta.p.weapon;
