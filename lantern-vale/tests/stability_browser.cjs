@@ -135,6 +135,25 @@ const { chromium } = require('playwright');
         overlap: { hits: 1, swings: 1, queued: 'attack' },
       }, result.weapon + ' resolves only on the active frame');
     }
+    const bowTiming = await page.evaluate(() => {
+      const g = __game, p = g.player, originalWeapon = g.meta.p.weapon;
+      const fired = [], fire = g.fireProj;
+      const tick = dt => g.updateVertical(dt, { lengthSq: () => 0 });
+      g.fireProj = function (...args) { fired.push(args); return fire.apply(this, args); };
+      const prepare = () => {
+        g.meta.p.weapon = 'bow'; p.souls.combat = null;
+        p.air = p.climbing = false; p.roll = p.cds.action = p.cds.atk = p.cds.roll = 0;
+        p.inputBuf = null; p.stamina = p.maxStamina; p.fsm.reset(); fired.length = 0;
+      };
+      try {
+        prepare(); g.tryAttack(); tick(0.05); const before = fired.length;
+        tick(0.011); const active = fired.length; tick(0.2); const after = fired.length;
+        prepare(); g.tryAttack(); tick(0.03); g.tryRoll(); tick(0.12); const canceled = fired.length;
+        prepare(); g.tryAttack(); g.enterTown(); tick(0.12); const changedRoom = fired.length;
+        return { before, active, after, canceled, changedRoom };
+      } finally { g.fireProj = fire; g.meta.p.weapon = originalWeapon; g.enterTown(); }
+    });
+    assert.deepEqual(bowTiming, { before: 0, active: 1, after: 1, canceled: 0, changedRoom: 0 });
     const key = await page.evaluate(() => {
       const g = __game;
       g.meta.p.level = 17;
