@@ -2417,8 +2417,8 @@ export class Game {
       growthUsesAlternate(this.meta.p, this.character?.job);
     p.swing = 1; p.swingT = 0.18; p.swingCount++;
     const weapon = this.meta.p.weapon;
-    const swing = { weapon, dir, growthRank, alternateGrowth, swingCount: p.swingCount, bowCueOnRelease: !p.air && !p.climbing && !!p.fsm };
-    const timed = (isMeleeWeapon(weapon) || weapon === 'bow') && !p.air && !p.climbing && p.fsm;
+    const swing = { weapon, dir, growthRank, alternateGrowth, swingCount: p.swingCount, aerial: p.air, glideAttack: p.gliding, bowCueOnRelease: !p.climbing && !!p.fsm };
+    const timed = (isMeleeWeapon(weapon) || weapon === 'bow') && !p.climbing && p.fsm;
     p.fsm?.startAction(ACTION_STATES.ATTACK, null, timed ? swing : null);
     if (!(timed && weapon === 'bow')) this.audio.sfx(WEAPON_CUES[weapon] || 'staffSwing', p.swingCount % 2 ? 1 : 1.1);
     this.markCombatPose(this.meta.p.weapon || 'staff');
@@ -2426,7 +2426,7 @@ export class Game {
     p.heroRig?.play(attack, { once: true, speed: 1.25 * pace.animation, fade: 0.045 });
     if (!timed) this.resolveBasicAttack(swing);
   }
-  resolveBasicAttack({ weapon, dir, growthRank, alternateGrowth, swingCount, bowCueOnRelease }) {
+  resolveBasicAttack({ weapon, dir, growthRank, alternateGrowth, swingCount, glideAttack, bowCueOnRelease }) {
     const p = this.player;
     if (weapon !== this.meta.p.weapon) return;
     if (p.souls?.combat?.id === 'thorn' && (this._thornSoulCd || 0) <= this.time) {
@@ -2444,7 +2444,7 @@ export class Game {
       }
     }
     // 滑翔俯衝斬擊（Gliding Plunge Dive）：滑翔中按左鍵急速俯衝落地引發大範圍衝擊波
-    if (p.gliding && weapon !== 'bow' && !p.plunge) {
+    if (glideAttack && p.gliding && weapon !== 'bow' && !p.plunge) {
       p.plunge = true; p.vy = -19; p.gliding = false;
       this.audio.sfx('roll');
       this.fx.burst(p.pos.x, p.y + 0.5, p.pos.z, 10, { c: [0x7ae8ff, 0xffffff], s: 0.12, speed: 4, up: 1, life: 0.35 });
@@ -3545,13 +3545,16 @@ export class Game {
   updateVertical(dt, mv) {
     const p = this.player, W = this.world;
     const want = mv.lengthSq() > 0.01;
-    const action = p.fsm?.tick(dt, { moving: want, grounded: !p.air && !p.climbing });
-    if (action?.activePayload) this.resolveBasicAttack(action.activePayload);
+    const startedAirborne = p.air;
+    if (!startedAirborne) {
+      const action = p.fsm?.tick(dt, { moving: want, grounded: !p.climbing });
+      if (action?.activePayload) this.resolveBasicAttack(action.activePayload);
+    }
     const g = W.gh(p.pos.x, p.pos.z);
     const maxStam = p.maxStamina || this.meta.maxStamina || 100;
     if (p.stamDelay > 0) p.stamDelay = Math.max(0, p.stamDelay - dt);
     // 支援攀爬至超高雲崖（最高落差 18.0m）
-    if (p.wall && want && p.roll <= 0 && p.stamina > 4 && !p.climbing && g - p.y <= 18.0) { p.climbing = true; p.air = false; p.vy = 0; p.climbH = p.wallH; p.climbT = 0; this.audio.sfx('climb'); }
+    if (p.wall && want && p.roll <= 0 && p.stamina > 4 && !p.climbing && g - p.y <= 18.0) { if (p.fsm?.activePayload?.aerial) p.fsm.discardActivePayload(); p.climbing = true; p.air = false; p.vy = 0; p.climbH = p.wallH; p.climbT = 0; this.audio.sfx('climb'); }
     p.gliding = false;
     if (p.climbing) {
       p.stamina = Math.max(0, p.stamina - 30 * dt * this.meta.staminaK); p.stamDelay = 0.55; p.y += 4.6 * dt;
@@ -3569,7 +3572,7 @@ export class Game {
       if (W.isLand(p.pos.x, p.pos.z)) p.lastLow.set(p.pos.x, p.y, p.pos.z);
     }
     if (p.air && !p.climbing) {
-      const glide = ((this.keys[' '] || (this.touchInput?.glide && this.canUseTouchControls())) && p.vy < 0 && p.stamina > 0 && p.roll <= 0);
+      const glide = !p.plunge && ((this.keys[' '] || (this.touchInput?.glide && this.canUseTouchControls())) && p.vy < 0 && p.stamina > 0 && p.roll <= 0);
       const gravMul = p.realmRule?.gravityMult || 1;
       p.vy -= 24 * gravMul * dt;
       if (glide) {
@@ -3595,6 +3598,7 @@ export class Game {
       const vyBefore = p.vy;
       p.y += p.vy * dt;
       if (p.y <= g) {
+        if (p.fsm?.activePayload?.aerial) p.fsm.discardActivePayload();
         p.y = g; p.air = false; p.vy = 0; p.gliding = false;
         if (this._glideOrigin) {
           const gDist = Math.round(Math.hypot(p.pos.x - this._glideOrigin.x, p.pos.z - this._glideOrigin.z));
@@ -3637,6 +3641,7 @@ export class Game {
     if (p.y <= -0.28 && !W.isLand(p.pos.x, p.pos.z)) {
       this.audio.sfx('splash');
       this.fx.burst(p.pos.x, 0.05, p.pos.z, 18, { c: [0x7ae8ff, 0xffffff, 0xb8f2ff], s: 0.14, speed: 4.5, up: 4.2, life: 0.65 });
+      if (p.fsm?.activePayload?.aerial) p.fsm.discardActivePayload();
       p.air = false; p.gliding = false; p.climbing = false; p.vy = 0; this._glideOrigin = null;
       p.stamina = Math.max(12, p.stamina - 15);
       p.pos.x = p.lastLow.x; p.pos.z = p.lastLow.z; p.y = W.gh(p.pos.x, p.pos.z); p.pos.y = p.y;
@@ -3644,6 +3649,10 @@ export class Game {
         this._splashToastAt = this.time + 2.0;
         this.ui.toast('🌊 落入深海！海浪將你送回最近的安全岸邊', '#7ae8ff');
       }
+    }
+    if (startedAirborne && p.air) {
+      const action = p.fsm?.tick(dt, { moving: want, grounded: false });
+      if (action?.activePayload) this.resolveBasicAttack(action.activePayload);
     }
   }
   toggleMount(forceOff = false) {
