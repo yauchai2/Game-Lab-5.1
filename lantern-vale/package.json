@@ -20,6 +20,7 @@
     "test:wick": "node tests/wick_browser.cjs",
     "test:audio": "node tests/audio_music.cjs",
     "test:audio:browser": "node tests/audio_browser.cjs",
+    "test:rain:browser": "node tests/rain_combat_measure.cjs",
     "test:lore": "node tests/lore_browser.cjs",
     "test:tuner": "node tests/dev_tuner.cjs"
   },

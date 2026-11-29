@@ -4,7 +4,7 @@
 
 本輪驗收城鎮道具的站定、步行、準星掠過及主動攻擊，以及 12 首配樂的解碼與區域切換。細節、量測值、素材盤點及四階段試聽計畫見 [音訊審查](docs/beaconfall/AUDIO.md)。下一棒先實機試聽廣場到碼頭路線，再挑選具授權的石板踏聲及沼澤長版。部署前核對本機、公開頁及開發模式的建置 ID。
 
-Iteration 13 將星羽箭雨接到技能判定幀，並保留前搖取消時的法力與冷卻。此分支疊在 Iteration 5–12 的修正上。重跑 `npm run test:evolution`、`npm run gate` 及 `tests/stability_browser.cjs`，可驗證前搖、判定幀、取消與距離。下一輪量測星羽箭雨的實戰傷害及時間，見 [戰鬥演化日誌](EVOLUTION_LOG.md)。
+Iteration 14 新增星羽箭雨實戰時序的可重現瀏覽器量測。此分支疊在 Iteration 5–13 的修正上。重跑 `npm run test:evolution`、`npm run gate` 及 `tests/stability_browser.cjs`，可驗證前搖、判定幀、取消與距離。下一輪量測移動目標及完整技能循環，見 [戰鬥演化日誌](EVOLUTION_LOG.md)。
 
 以草稿 PR 和 [開發與交接](docs/beaconfall/WORKFLOW.md) 記錄基準、可重現案例與驗收。下方為歷史記錄。
 
