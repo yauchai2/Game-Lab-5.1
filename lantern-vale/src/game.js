@@ -2733,13 +2733,24 @@ export class Game {
       }
     }
   }
-  castHotbar(slotIdx) {
+  castHotbar(slotIdx, commitBolt = false) {
     const p = this.player, sk = p.hotbar?.[slotIdx];
-    if (!canRunCombatInput(p, 'skill', slotIdx)) {
+    if (!commitBolt && !canRunCombatInput(p, 'skill', slotIdx)) {
       p.inputBuf = queueCombatInput(p.inputBuf, 'skill', slotIdx);
       return;
     }
     p.inputBuf = null;
+    if (!commitBolt && p.fsm && ((sk?.def?.id === 'bolt' && sk.mod.weaponAllowed !== false) || (!sk && slotIdx === 0))) {
+      const cost = sk ? skillManaCost(sk.def, sk.mod) : 8;
+      if (p.mana < cost) {
+        if (!this._noManaT || this.time - this._noManaT > 1) { this.ui.toast('法力不足', '#7fb2ff'); this.ui.status?.noMana(); this._noManaT = this.time; }
+        return;
+      }
+      if (!sk && p.cds.bolt > 0) return;
+      p.fsm.startAction(ACTION_STATES.SKILL, null, { kind: 'bolt', slotIdx, skill: sk || null, aerial: p.air });
+      p.heroRig?.play('skill', { once: true, force: true, speed: 1.15 * this.combatPace().animation });
+      return;
+    }
     if (!sk) {
       if (slotIdx === 0) this.tryBolt();
       else if (slotIdx === 1) this.trySlam();
@@ -2774,7 +2785,7 @@ export class Game {
     const rangerCharge = this.character?.job === 1 && talent.rank && p.talentCharge > this.time;
     const moving = p.vel.x * p.vel.x + p.vel.z * p.vel.z >= 1;
     const aimed = rangerCharge && talent.branch === 1 && !moving;
-    this.execPuzzleSkill(def.id, mod, aimed ? 1 + 0.035 * talent.rank : 1);
+    this.execPuzzleSkill(def.id, mod, aimed ? 1 + 0.035 * talent.rank : 1, false, commitBolt);
     if (aimed || (rangerCharge && talent.branch === 0 && moving)) {
       p.talentCharge = 0;
       if (!aimed) {
@@ -2796,11 +2807,11 @@ export class Game {
       } });
     }
   }
-  execPuzzleSkill(id, mod, scale = 1, isTrigger = false) {
+  execPuzzleSkill(id, mod, scale = 1, isTrigger = false, actionStarted = false) {
     const p = this.player, dir = this.aimDir();
     p.facing = Math.atan2(dir.x, dir.y);
     if (!isTrigger) {
-      p.fsm?.startAction(ACTION_STATES.SKILL);
+      if (!actionStarted) p.fsm?.startAction(ACTION_STATES.SKILL);
       p.combatT = 5.0;
       p.heroRig?.play('skill', { once: true, force: true, speed: 1.15 * this.combatPace().animation });
       if ((this.character?.job ?? 0) !== 4) this.gainClassRes(this.character?.job === 0 ? 22 : this.character?.job === 2 ? 34 : 1);
@@ -3542,13 +3553,21 @@ export class Game {
       up: water ? 1.1 : 0.35, g: water ? 1.8 : -0.25, life: 0.34, grow: 0.7, drag: 3,
     });
   }
+  resolveActionPayload(payload) {
+    if (payload.kind === 'bolt') {
+      const current = this.player.hotbar?.[payload.slotIdx] || null;
+      if (current === payload.skill && (this.player.skillCds[payload.slotIdx] || 0) <= 0) this.castHotbar(payload.slotIdx, true);
+      return;
+    }
+    this.resolveBasicAttack(payload);
+  }
   updateVertical(dt, mv) {
     const p = this.player, W = this.world;
     const want = mv.lengthSq() > 0.01;
     const startedAirborne = p.air;
     if (!startedAirborne) {
       const action = p.fsm?.tick(dt, { moving: want, grounded: !p.climbing });
-      if (action?.activePayload) this.resolveBasicAttack(action.activePayload);
+      if (action?.activePayload) this.resolveActionPayload(action.activePayload);
     }
     const g = W.gh(p.pos.x, p.pos.z);
     const maxStam = p.maxStamina || this.meta.maxStamina || 100;
@@ -3652,7 +3671,7 @@ export class Game {
     }
     if (startedAirborne && p.air) {
       const action = p.fsm?.tick(dt, { moving: want, grounded: false });
-      if (action?.activePayload) this.resolveBasicAttack(action.activePayload);
+      if (action?.activePayload) this.resolveActionPayload(action.activePayload);
     }
   }
   toggleMount(forceOff = false) {

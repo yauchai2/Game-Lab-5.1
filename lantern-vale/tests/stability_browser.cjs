@@ -38,7 +38,7 @@ const { chromium } = require('playwright');
         g.mouse.l = true;
         step(1);
         const retained = p.inputBuf?.kind;
-        step(15);
+        step(23);
         g.mouse.l = false;
         const skillCues = attempts.splice(0);
         p.cds.atk = p.cds.action = 0;
@@ -66,6 +66,44 @@ const { chromium } = require('playwright');
       retained: 'skill', skillCues: ['bolt'], pendingRoll: 'roll', rollCues: ['roll'],
       expired: true, lateCues: [],
     });
+    const boltTiming = await page.evaluate(() => {
+      const g = __game, p = g.player, saved = p.hotbar, savedWeapon = g.meta.p.weapon;
+      const create = g.fireProj, casts = [];
+      g.fireProj = function (...args) { casts.push(args); return create.apply(this, args); };
+      const tick = dt => g.updateVertical(dt, { lengthSq: () => 0 });
+      const setup = (board) => {
+        p.hotbar = board; g.meta.p.weapon = 'staff'; p.mana = 100;
+        p.cds.action = p.cds.bolt = p.cds.roll = p.roll = 0; p.skillCds[0] = 0;
+        p.air = p.climbing = false; p.stamina = p.maxStamina; p.fsm.reset(); casts.length = 0;
+      };
+      try {
+        const board = [{ def: { id: 'bolt', mana: 6, cd: 1.35 }, mod: { weaponAllowed: true, mana: 0, cdr: 0, dmgMult: 1, area: 0, multi: 0, pierce: 0, supports: [] } }];
+        return [[], board].map(slots => {
+          setup(slots); g.castHotbar(0); tick(0.07);
+          const startup = { casts: casts.length, mana: p.mana, cd: slots.length ? p.skillCds[0] : p.cds.bolt };
+          tick(0.011);
+          const active = { casts: casts.length, mana: p.mana, cd: slots.length ? p.skillCds[0] : p.cds.bolt };
+          tick(0.2); const total = casts.length;
+          setup(slots); g.castHotbar(0); tick(0.03); g.tryRoll(); tick(0.1);
+          const canceled = { casts: casts.length, mana: p.mana, cd: slots.length ? p.skillCds[0] : p.cds.bolt };
+          setup(slots); g.castHotbar(0); p.mana = 0; tick(0.081);
+          const insufficient = { casts: casts.length, mana: p.mana, cd: slots.length ? p.skillCds[0] : p.cds.bolt };
+          setup(slots); g.castHotbar(0); p.hotbar = [{ def: { id: 'wisp' }, mod: {} }]; tick(0.081);
+          const replaced = { casts: casts.length, mana: p.mana };
+          return { startup, active, total, canceled, insufficient, replaced };
+        });
+      } finally { p.hotbar = saved; g.meta.p.weapon = savedWeapon; g.fireProj = create; g.enterTown(); }
+    });
+    for (const [index, result] of boltTiming.entries()) {
+      assert.deepEqual(result.startup, { casts: 0, mana: 100, cd: 0 });
+      assert.equal(result.active.casts, 1);
+      assert.equal(result.active.mana, index ? 94 : 92);
+      assert.ok(result.active.cd > 0);
+      assert.equal(result.total, 1);
+      assert.deepEqual(result.canceled, { casts: 0, mana: 100, cd: 0 });
+      assert.deepEqual(result.insufficient, { casts: 0, mana: 0, cd: 0 });
+      assert.deepEqual(result.replaced, { casts: 0, mana: 100 });
+    }
     const meleeTiming = await page.evaluate(() => {
       const g = __game, p = g.player;
       const originalWeapon = g.meta.p.weapon;

@@ -54,7 +54,7 @@ export function canRunCombatInput(player, kind, slot) {
   if (inputBuf && INPUT_PRIORITY[inputBuf.kind] > INPUT_PRIORITY[kind]) return false;
   if (roll > 0) return false;
   if (kind === 'roll') return cds.roll <= 0 && !air && !climbing;
-  if (cds.action > 0) return false;
+  if (cds.action > 0 || player.fsm?.activePayload) return false;
   if (kind === 'attack') return cds.atk <= 0 && !player.fsm?.activePayload;
   return (skillCds[slot] || 0) <= 0;
 }
