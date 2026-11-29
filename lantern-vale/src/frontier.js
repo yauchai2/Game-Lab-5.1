@@ -104,12 +104,14 @@ export function awardKill(g, enemy) {
   const upwardMul = (!autoOn && lvDiff >= 3 && lvDiff <= 5) ? 1.25 : 1;
   const hotspotMul = (!autoOn && g.field && g.hotspots && getFieldHotspot(g.field, g.hotspots)?.kind === 'gold_tide') ? 1.4 : 1;
   const ferryMul = ((p.ferryBuffUntil || 0) > Date.now()) ? 1.1 : 1;
-  const mult = (g.isNight ? 1.25 : 1) * (p.guildName ? 1.1 : 1) * (autoOn ? 0.30 : sparkMul) * upwardMul * hotspotMul * ferryMul;
+  const feverXpMul = (!autoOn && g.player?.feverBonuses?.xpMult) ? g.player.feverBonuses.xpMult : 1;
+  const feverCoinMul = (!autoOn && g.player?.feverBonuses?.coinMult) ? g.player.feverBonuses.coinMult : 1;
+  const mult = (g.isNight ? 1.25 : 1) * (p.guildName ? 1.1 : 1) * (autoOn ? 0.30 : sparkMul) * upwardMul * hotspotMul * ferryMul * feverXpMul;
   // 經典慢熱 MMORPG 練等曲線：前期不再打 3 隻怪就升級，需紮實狩獵累積！
   const xpGain = Math.max(1, Math.round((6 + level * (enemy.elite ? 3 : 1.2)) * mult));
   const rawCoins = enemy.elite ? 5 : 2;
   const greedMul = 1 + (g.player?.runeBonuses?.coinBonus || 0) / 100;
-  const coinGain = autoOn ? (Math.random() < 0.30 ? Math.max(1, Math.round(rawCoins * 0.5)) : 0) : Math.round(rawCoins * sparkMul * greedMul);
+  const coinGain = autoOn ? (Math.random() < 0.30 ? Math.max(1, Math.round(rawCoins * 0.5)) : 0) : Math.round(rawCoins * sparkMul * greedMul * feverCoinMul);
   grantExperience(g, xpGain);
   p.coins += coinGain;
   p.species[enemy.type] = (p.species[enemy.type] || 0) + 1;

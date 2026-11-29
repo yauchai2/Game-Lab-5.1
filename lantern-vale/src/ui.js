@@ -26,6 +26,7 @@ import { DENSITY_TIERS, LEAGUE_MECHANICS, ensureAtlas, setAtlasDensity, toggleAt
 import { TIDE_PHASES, ULTIMATES, MICRO_BUFFS, lootMultForTide, castUltimate, cycleUltimate, activateCurseShrine } from './tide.js';
 import { getKillStreakTier, getEscalationProfile } from './survivor.js';
 import { STAT_DEFS, ensureMmoState, availableStatPoints, allocateStat, resetStatPoints, getCurrentChapter, claimChapterReward, BESTIARY_DEFS, bestiaryRank, computeEnhanceResonance, getGuildRepInfo, getCompanionBondInfo, AI_COMPANIONS } from './mmo_rpg.js';
+import { getZoneMasterySummary } from './mmo_loop.js';
 import { LIFE_SKILLS, LIFE_SKILL_IDS, getLifeSkillInfo, TITLE_DEFS, ensureTitles, equipTitle, computeTitleBonuses, spawnWorldBoss, getSimAdventurers, getSimConfig, DEFAULT_SIM_COUNT, setSimConfig, triggerSimEvent, assistSimTask } from './mmo_world.js';
 import { spawnDynamicEvent, getPartyIds, getActivePartySynergy, computeTowerBonuses } from './mmo_endgame.js';
 import { ALL_GEMS, addGemToBag } from './puzzle.js';
@@ -227,7 +228,14 @@ export class UI {
       }
       if (showExpeditionTracker(game)) { openJourney(); return; }
       const cur = getCurrentChapter(game.meta?.p);
-      if (!cur || !cur.done) return;
+      if (!cur || !cur.done) {
+        const sp = game.player?.nextPowerSpike;
+        if (sp?.action === 'char') this.toggleChar(game, 'stats', true);
+        else if (sp?.action === 'workshop') this.openPanel('workshop', { recipeId: sp.recipeId || null });
+        else if (sp?.action === 'forge') this.openPanel('forge');
+        else if (sp?.action === 'map') this.openMap?.();
+        return;
+      }
       const rew = claimChapterReward(game.meta.p);
       if (!rew) return;
       let gemMsg = '';
@@ -1120,6 +1128,14 @@ export class UI {
       if (sb.gold > 0) pills.push(`<span class="st-pill st-buff-gold">💰 雙倍掉寶 ${Math.ceil(sb.gold)}s</span>`);
       if (sb.sheep > 0) pills.push(`<span class="st-pill st-buff-sheep">🐑 軟綿祝福 ${Math.ceil(sb.sheep)}s</span>`);
       if (p.galeBuff) pills.push(`<span class="st-pill st-buff-gold">💨 疾風強化 +60%</span>`);
+      const fv = g.huntingFever;
+      if (fv && fv.tier > 0 && fv.timer > 0 && p.feverBonuses?.tierDef) {
+        const td = p.feverBonuses.tierDef;
+        pills.push(`<span class="st-pill st-buff-fury">${td.icon} ${td.label} ×${td.xpMult.toFixed(2)} (${Math.ceil(fv.timer)}s)</span>`);
+      }
+      if (fv?.activeSprite && fv.activeSprite.ttl > 0) {
+        pills.push(`<span class="st-pill st-buff-gold">🌟 星輝寶藏怪！剩 ${Math.ceil(fv.activeSprite.ttl)}s</span>`);
+      }
       if ((g.autopilot?.sparkBuffT || 0) > 0 && g.autopilot?.mode === 'off') pills.push(`<span class="st-pill st-spark">✨ 歸來星火 ×1.5 (${Math.ceil(g.autopilot.sparkBuffT)}s)</span>`);
       if (flameSnap) { const fp = flameHudHtmlPill(flameSnap); if (fp) pills.push(fp); }
       if (p.realmRule) pills.push(`<span class="st-pill ${p.realmRule.pillClass || 'st-realm-sea'}">${p.realmRule.icon} ${p.realmRule.short}</span>`);
@@ -1236,7 +1252,8 @@ export class UI {
     if (dv) dv.classList.toggle('on', !!(g.state === 'play' && g.depth >= 0 && p.stats?.maxHp > 0 && (p.hp / p.stats.maxHp) < 0.35));
     const activity = $('worldActivity');
     activity.hidden = g.state !== 'play' || !!g.photoMode;
-    $('qtRank').textContent = `${p.advRank?.rank || 'F'}級 · ⚔️${p.combatPower || 100}`;
+    const zmSum = g.field && g.meta?.p ? getZoneMasterySummary(g.meta.p, g.field) : null;
+    $('qtRank').textContent = `${p.advRank?.rank || 'F'}級 · ⚔️${p.combatPower || 100}${zmSum ? ` · ★${zmSum.stars}/${zmSum.maxStars}` : ''}`;
     const activityTitle = $('worldActivityTitle');
     const activityLabel = t(lang, g.worldBoss?.active ? 'worldBossLiving' : g.dynEvent?.active ? 'worldEventActive' : g.field ? 'worldActivity' : 'travelStatus');
     if (activityTitle.textContent !== activityLabel) activityTitle.textContent = activityLabel;
@@ -1246,7 +1263,8 @@ export class UI {
       if (showQt) {
         const curCh = getCurrentChapter(g.meta?.p);
         const showExpedition = showExpeditionTracker(g);
-        qt.disabled = g.caveRun ? !(g.cleared && g.lastCaveClear) : !showExpedition && !curCh?.done;
+        const hasSpikeAct = !!(p.nextPowerSpike && ['char', 'workshop', 'forge', 'map'].includes(p.nextPowerSpike.action));
+        qt.disabled = g.caveRun ? !(g.cleared && g.lastCaveClear) : !showExpedition && !curCh?.done && !hasSpikeAct;
         const qTi = $('qtTitle'), qDs = $('qtDesc'), qFl = $('qtFill');
         if (g.caveRun) {
           const cave = MEADOW_CAVE[g.caveRun.tier];
@@ -1308,8 +1326,10 @@ export class UI {
     if (qr) {
       const showRegionQuest = g.state === 'play' && !g.interior && !g.photoMode && !g.caveRun && !openingStep(g.meta.p);
       const rl = showRegionQuest ? trackerLine(g.meta.p, g.field || 0) : null;
-      if (rl) { const t = `🗺️ ${rl.title} · ${rl.text}`; if (qr.textContent !== t) qr.textContent = t; }
-      qr.hidden = !rl;
+      const sp = showRegionQuest ? p.nextPowerSpike : null;
+      const line = rl ? `🗺️ ${rl.title} · ${rl.text}` : sp ? `${sp.icon} ${sp.title} · ${sp.detail}` : null;
+      if (line && qr.textContent !== line) qr.textContent = line;
+      qr.hidden = !line;
     }
     $('quickTideUlt').hidden = !(g.field && g.state === 'play' && !g.interior && !g.photoMode && g.tide?.ultCharge >= 100);
     if (th) {

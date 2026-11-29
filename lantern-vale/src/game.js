@@ -55,6 +55,7 @@ import { createTideState, resetTide, cycleUltimate, onTideKill, rekindleTide, ca
 import { assignEliteAffixes, tickEliteAffixes, onEliteDeathAffix, hasAffix, computeSurvivorStatBonuses, computeTalentBonuses, cashOutSpoils, loseSpoilsOnDeath, computeCombatPower } from './survivor.js';
 import { computeAllocatedBonuses, computeSetBonuses, computeBestiaryBonuses, recordBestiaryKill, recordStoryEvent, computeAdventurerRank, spawnCompanion3D, tickCompanion3D, WORLD_CHAT_LINES, enhanceGlowColor, rollMonsterMatDrop, computeEnhanceResonance, getGuildRepInfo, grantCompanionXp, computeCompanionBondBonuses } from './mmo_rpg.js';
 import { syncOreLedger, recordZoneMasteryEvent, computeZoneMasteryBonuses, rollTargetFarmPity, recommendNextPowerSpike } from './mmo_loop.js';
+import { createFeverState, computeFeverBonuses, onFeverKill, tickFeverState, advanceTreasureSpriteCharge, resolveTreasureSpriteJackpot } from './mmo_fever.js';
 import { computeLifeSkillBonuses, computeRuneBonuses, computeTitleBonuses, syncUnlockedTitles, getActiveTitleText, rollRuneDrop, addDailyActivity, createWorldBossState, tickWorldBoss, onWorldBossHit, onWorldBossDefeated, spawnSimAdventurers, tickSimAdventurers, clearSimAdventurers, getSimConfig, reactSimToPlayerEmote, onPlayerHelpSimKill } from './mmo_world.js';
 import { computePotentialBonuses, computeTowerBonuses, computePartySynergyBonuses, getPartyIds, getActivePartySynergy, createDynEventState, tickDynamicEvent, onDynEventEnemyKilled, towerFloorSpec, claimTowerFloorClear, claimOfflineRewards, MAX_TOWER_FLOOR } from './mmo_endgame.js';
 import { createAutopilotState, isAutopilotActive, manualSparkMult, toggleAutopilot, onAutopilotKill, tickAutopilot, AUTO_RATES } from './autopilot.js';
@@ -221,7 +222,7 @@ export class Game {
     this.playerName = '旅人'; this.hoodIdx = 0; this.posT = 0;
     this.dayTime = 0.28; this.isNight = false; this.campfires = []; this.prisms = []; this.interior = null; this.photoMode = false;
     this.recallT = 0; this.sailing = null; this.lastTown = -1; this.waypoint = null; this.mapPin = null; this.worldBoxes = [];
-    this.zoneStates = new Map(); this.camZoom = 1.0; this.camYaw = 0.62; this.camPunch = 0; this.exitCooldown = 0; this.groundZones = []; this.physProps = []; this.mount = null; this.beams = []; this._fadedMats = new Map(); this.combo = { count: 0, timer: 0 }; this.glideTrails = []; this.sheep = []; this.shrineBuffs = { fury: 0, frost: 0, gold: 0, sheep: 0 }; this.tide = createTideState(); this.autopilot = createAutopilotState();
+    this.zoneStates = new Map(); this.camZoom = 1.0; this.camYaw = 0.62; this.camPunch = 0; this.exitCooldown = 0; this.groundZones = []; this.physProps = []; this.mount = null; this.beams = []; this._fadedMats = new Map(); this.combo = { count: 0, timer: 0 }; this.glideTrails = []; this.sheep = []; this.shrineBuffs = { fury: 0, frost: 0, gold: 0, sheep: 0 }; this.tide = createTideState(); this.huntingFever = createFeverState(); this.autopilot = createAutopilotState();
     this.dev = { on: false, god: false, noCd: false, fastMove: false };
     this.runStats = { synergyProcs: 0, partsBroken: 0, campfires: 0, healsDone: 0, dmgMitigated: 0 };
     this.puzzleIcd = new Map();
@@ -471,6 +472,9 @@ export class Game {
       if (svb.moveSpd) s.moveSpd += svb.moveSpd;
       if (svb.crit) s.crit += svb.crit;
     }
+    const fb = computeFeverBonuses(this.huntingFever);
+    if (fb.moveSpd) s.moveSpd += fb.moveSpd;
+    p.feverBonuses = fb;
     if (profile.weapon === 'blades') s.atkSpd += 18;
     if (profile.weapon === 'shield') s.armor += 15;
     if (profile.gem) { s.addFire += 4; p.skills.slam = true; }
@@ -587,6 +591,30 @@ export class Game {
       this.recalc(); this.audio?.sfx?.('classup');
       for (const u of unlocked) this.ui?.toast?.(`⭐ ${u.fieldName}精通 ★${u.stars}/4【${u.tierDef.label}】永久 ${u.tierDef.bonusText}！`, '#ffd85a');
     }
+  }
+  spawnTreasureSprite() {
+    if (!this.field || !this.player?.pos) return null;
+    const ang = Math.random() * Math.PI * 2;
+    const sx = this.player.pos.x + Math.cos(ang) * 7.5;
+    const sz = this.player.pos.z + Math.sin(ang) * 7.5;
+    const pos = this.world?.isLand(sx, sz) ? { x: sx, z: sz } : this.world.randomWalkable(Math.random, this.player.pos, 7);
+    const e = this.spawnEnemy('slime', pos, false);
+    e.isTreasureSprite = true;
+    e.expeditionName = '🌟 星輝寶藏怪';
+    e.level = FIELDS[this.field]?.level || this.meta?.p?.level || 1;
+    e.hp = e.maxHp = Math.max(40, Math.round(e.maxHp * 1.35));
+    e.dmg = 0;
+    e.spd = (e.spd || 2.8) * 1.15;
+    const halo = new THREE.Mesh(
+      new THREE.RingGeometry(0.65, 0.92, 20),
+      new THREE.MeshBasicMaterial({ color: 0xffd85a, transparent: true, opacity: 0.9, side: THREE.DoubleSide, depthWrite: false }),
+    );
+    halo.rotation.x = -Math.PI / 2; halo.position.y = 0.08; halo.userData.noNormal = true;
+    e.m.root.add(halo);
+    this.audio?.sfx?.('ultReady');
+    this.fx.burst(e.pos.x, e.pos.y + 0.8, e.pos.z, 22, { c: [0xffd85a, 0xfff6c0, 0x7ae8ff], s: 0.14, speed: 5.5, up: 4, life: 0.65 });
+    this.ui?.toast?.('🌟 星輝寶藏怪現身！22 秒內擊破必掉稀裝、星紋礦與目標鍛造素材！', '#ffd85a');
+    return e;
   }
   has(id) { return this.player.boons.includes(id); }
 
@@ -1126,6 +1154,7 @@ export class Game {
     this.meadowLocations = null;
     this.mapPin = null; this.checkpoints = []; this.updrafts = [];
     resetTide(this);
+    if (this.huntingFever) this.huntingFever.activeSprite = null;
     clearSimAdventurers(this);
     this.worldBoss = createWorldBossState();
     this.dynEvent = createDynEventState();
@@ -1877,25 +1906,48 @@ export class Game {
     if (this.has('feast')) this.heal(2 * p.boons.filter(b => b === 'feast').length, false);
     // 怪物專屬鍛造材料掉落（讓打怪永遠能累積製作強裝的素材，不受極低掉裝率影響！）
     if (!autoOn) {
-      const mDrop = rollMonsterMatDrop(this.meta.p, e.type, !!e.elite, e.type === 'stag' || !!e.isTideBoss);
-      if (mDrop) {
-        this.meta.save();
-        this.ui.toast(`${mDrop.def.icon} 獲得材料：${mDrop.def.name} ×${mDrop.count}`, mDrop.def.id === 'boss_heart' ? '#ff9a4a' : '#bfe8ff');
-      }
-      const pityRes = rollTargetFarmPity(this.meta.p, e.type, { isElite: !!e.elite, isBoss: e.type === 'stag' || !!e.isTideBoss, alreadyDroppedMat: mDrop?.def?.id || null });
-      if (pityRes?.triggered) {
-        this.meta.save();
-        this.ui.toast(`🎯 目標農裝保底觸發！必得 ${pityRes.def.icon} ${pityRes.def.name} ×1`, '#ffd85a');
-      }
-      if (this.field) {
-        const zmUnlocks = [
-          ...recordZoneMasteryEvent(this.meta.p, this.field, 'kills', 1),
-          ...(e.elite ? recordZoneMasteryEvent(this.meta.p, this.field, 'elites', 1) : []),
-          ...((e.type === 'stag' || e.isTideBoss) ? recordZoneMasteryEvent(this.meta.p, this.field, 'bosses', 1) : []),
-        ];
-        if (zmUnlocks.length) {
-          this.meta.save(); this.recalc(); this.audio?.sfx?.('classup');
-          for (const u of zmUnlocks) this.ui?.toast?.(`⭐ ${u.fieldName}精通 ★${u.stars}/4【${u.tierDef.label}】永久 ${u.tierDef.bonusText}！`, '#ffd85a');
+      if (e.isTreasureSprite && this.field) {
+        const jp = resolveTreasureSpriteJackpot(this.meta.p, this.huntingFever, { fieldId: this.field });
+        if (jp) {
+          const dropDepth = Math.floor((this.meta.p.level || 1) / 5);
+          const rareIt = makeItem(Math.random, dropDepth, jp.guaranteedGearRarity);
+          this.dropItem(e.pos.x, e.pos.z, rareIt);
+          this.meta.save(); this.recalc(); this.audio?.sfx?.('win');
+          this.fx.burst(e.pos.x, e.pos.y + 0.9, e.pos.z, 28, { c: [0xffd85a, 0xfff6c0, 0x7ae8ff], s: 0.16, speed: 6.5, up: 5, life: 0.75 });
+          const matTxt = jp.bonusMat ? ` · ${jp.bonusMat.def.icon}${jp.bonusMat.def.name}×${jp.bonusMat.count}` : '';
+          this.ui?.toast?.(`🌟 擊破星輝寶藏怪！+🪙${jp.coins} · +💎${jp.shards} · +⛏️${jp.ore}${matTxt}`, '#ffd85a');
+        }
+      } else {
+        const mDrop = rollMonsterMatDrop(this.meta.p, e.type, !!e.elite, e.type === 'stag' || !!e.isTideBoss);
+        if (mDrop) {
+          this.meta.save();
+          this.ui.toast(`${mDrop.def.icon} 獲得材料：${mDrop.def.name} ×${mDrop.count}`, mDrop.def.id === 'boss_heart' ? '#ff9a4a' : '#bfe8ff');
+        }
+        const pityRes = rollTargetFarmPity(this.meta.p, e.type, { isElite: !!e.elite, isBoss: e.type === 'stag' || !!e.isTideBoss, alreadyDroppedMat: mDrop?.def?.id || null });
+        if (pityRes?.triggered) {
+          this.meta.save();
+          this.ui.toast(`🎯 目標農裝保底觸發！必得 ${pityRes.def.icon} ${pityRes.def.name} ×1`, '#ffd85a');
+        }
+        if (this.field) {
+          const zmUnlocks = [
+            ...recordZoneMasteryEvent(this.meta.p, this.field, 'kills', 1),
+            ...(e.elite ? recordZoneMasteryEvent(this.meta.p, this.field, 'elites', 1) : []),
+            ...((e.type === 'stag' || e.isTideBoss) ? recordZoneMasteryEvent(this.meta.p, this.field, 'bosses', 1) : []),
+          ];
+          if (zmUnlocks.length) {
+            this.meta.save(); this.recalc(); this.audio?.sfx?.('classup');
+            for (const u of zmUnlocks) this.ui?.toast?.(`⭐ ${u.fieldName}精通 ★${u.stars}/4【${u.tierDef.label}】永久 ${u.tierDef.bonusText}！`, '#ffd85a');
+          }
+          const fRes = onFeverKill(this.huntingFever, { isElite: !!e.elite, isBoss: e.type === 'stag' || !!e.isTideBoss, isManual: true });
+          if (fRes?.tieredUp) {
+            this.recalc(); this.audio?.sfx?.('perfect');
+            this.fx.burst(p.pos.x, p.y + 1.0, p.pos.z, 18, { c: [0xffd85a, 0xff7a50, 0xffffff], s: 0.14, speed: 5.5, up: 4, life: 0.6 });
+            this.ui?.toast?.(`${fRes.tierDef.icon} ${fRes.tierDef.label}！經驗／金幣 ×${fRes.tierDef.xpMult.toFixed(2)} · 移速 +${fRes.tierDef.moveSpd}%`, fRes.tierDef.color);
+          }
+          const spRes = advanceTreasureSpriteCharge(this.huntingFever, { fieldId: this.field, isElite: !!e.elite, isBoss: e.type === 'stag' || !!e.isTideBoss, isManual: true });
+          if (spRes?.spawned) {
+            this.spawnTreasureSprite();
+          }
         }
       }
     }
@@ -4692,7 +4744,19 @@ export class Game {
         });
         if (p.wispT <= 0) { for (const w of p.wisps) { this.scene.remove(w.mesh); disposeObj3D(w.mesh); } p.wisps = []; }
       }
-      if (this.field) { tickField(this, dt); tickTide(this, dt); tickWorldBoss(this, dt); tickDynamicEvent(this, dt); }
+      if (this.field) {
+        tickField(this, dt); tickTide(this, dt); tickWorldBoss(this, dt); tickDynamicEvent(this, dt);
+        const fvTick = tickFeverState(this.huntingFever, dt);
+        if (fvTick.expired) this.recalc();
+        if (fvTick.spriteEscaped) {
+          for (const en of this.enemies) {
+            if (en.isTreasureSprite && !en.dead) {
+              en.dead = true; this.scene.remove(en.m.root); disposeObj3D(en.m.root);
+            }
+          }
+          this.ui?.toast?.('🌟 星輝寶藏怪遁入星霧逃走了！下次連攜再攔截它', '#ffe08a');
+        }
+      }
       if (getPartyIds(this.meta?.p).length > 0 && !(this._companionMeshes?.length) && this.depth >= 0) spawnCompanion3D(this);
       tickCompanion3D(this, dt);
       tickSimAdventurers(this, dt);
