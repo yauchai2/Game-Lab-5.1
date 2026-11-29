@@ -2741,14 +2741,14 @@ export class Game {
     }
     p.inputBuf = null;
     const delayedSkill = sk ? ['bolt', 'slam', 'wisp'].includes(sk.def?.id) && sk.mod.weaponAllowed !== false
-      : slotIdx === 0 || (slotIdx === 1 && p.skills.slam);
+      : slotIdx === 0 || (slotIdx === 1 && p.skills.slam) || (slotIdx === 2 && p.skills.wisp);
     if (!commitSkill && p.fsm && delayedSkill) {
       const cost = sk ? skillManaCost(sk.def, sk.mod) : slotIdx === 0 ? 8 : 0;
       if (p.mana < cost) {
         if (!this._noManaT || this.time - this._noManaT > 1) { this.ui.toast('法力不足', '#7fb2ff'); this.ui.status?.noMana(); this._noManaT = this.time; }
         return;
       }
-      if (!sk && (slotIdx === 0 ? p.cds.bolt : p.cds.slam) > 0) return;
+      if (!sk && (slotIdx === 0 ? p.cds.bolt : slotIdx === 1 ? p.cds.slam : p.cds.wisp) > 0) return;
       p.fsm.startAction(ACTION_STATES.SKILL, null, { kind: 'skill', slotIdx, skill: sk || null, aerial: p.air });
       p.heroRig?.play('skill', { once: true, force: true, speed: 1.15 * this.combatPace().animation });
       return;
