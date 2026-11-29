@@ -58,7 +58,7 @@ const { chromium } = require('playwright');
           try {
             Math.random = () => 0.5;
             game.tryAttack();
-            if (!bow) game.updateVertical(1 / 15, { lengthSq: () => 0 });
+            game.updateVertical(1 / 15, { lengthSq: () => 0 });
             projectileCount = game.projs.length;
             ringCount = game.rings.length;
             // Change where the player stands and aims after firing. Delayed
@@ -77,6 +77,7 @@ const { chromium } = require('playwright');
             if (mode === 'advanced' && bow) {
               player.cds.atk = player.cds.action = 0;
               game.tryAttack();
+              game.updateVertical(1 / 15, { lengthSq: () => 0 });
               cooldownBlocked = game.growthEffects.length === 0;
             }
             result = { hits: [...hits], events: [...events], damage: fixture.map(enemy => enemy.maxHp - enemy.hp) };
@@ -85,7 +86,7 @@ const { chromium } = require('playwright');
               player.growthEchoReadyAt = 0;
               if (!bow) player.swingCount = 2;
               game.tryAttack();
-              if (!bow) game.updateVertical(1 / 15, { lengthSq: () => 0 });
+              game.updateVertical(1 / 15, { lengthSq: () => 0 });
               if (game.growthEffects.length !== 1) throw new Error('Expected a pending effect before room change');
               game.enterField(2);
               queueAfterRoomChange = game.growthEffects.length;

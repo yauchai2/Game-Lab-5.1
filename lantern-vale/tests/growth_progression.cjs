@@ -52,6 +52,7 @@ const { chromium } = require('playwright');
       const game = __game;
       game.enterField(2);
       game.tryAttack();
+      game.updateVertical(1 / 15, { lengthSq: () => 0 });
       return { rank: game.attackGrowthRank(), arrows: game.projs.length };
     });
     assert.deepEqual(forest, { rank: 1, arrows: 3 });

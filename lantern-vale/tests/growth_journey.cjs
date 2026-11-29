@@ -86,6 +86,7 @@ const { chromium } = require('playwright');
       try {
         Math.random = () => 0.5;
         game.tryAttack();
+        game.updateVertical(1 / 15, { lengthSq: () => 0 });
         const arrows = game.projs.length;
         for (let i = 0; i < 32; i++) game.updateProjs(1 / 60);
         return { arrows, damage: targets.map(enemy => enemy.maxHp - enemy.hp) };

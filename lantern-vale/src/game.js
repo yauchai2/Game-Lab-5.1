@@ -2417,16 +2417,16 @@ export class Game {
       growthUsesAlternate(this.meta.p, this.character?.job);
     p.swing = 1; p.swingT = 0.18; p.swingCount++;
     const weapon = this.meta.p.weapon;
-    const swing = { weapon, dir, growthRank, alternateGrowth, swingCount: p.swingCount };
-    const timed = isMeleeWeapon(weapon) && !p.air && !p.climbing && p.fsm;
+    const swing = { weapon, dir, growthRank, alternateGrowth, swingCount: p.swingCount, bowCueOnRelease: !p.air && !p.climbing && !!p.fsm };
+    const timed = (isMeleeWeapon(weapon) || weapon === 'bow') && !p.air && !p.climbing && p.fsm;
     p.fsm?.startAction(ACTION_STATES.ATTACK, null, timed ? swing : null);
-    this.audio.sfx(WEAPON_CUES[weapon] || 'staffSwing', p.swingCount % 2 ? 1 : 1.1);
+    if (!(timed && weapon === 'bow')) this.audio.sfx(WEAPON_CUES[weapon] || 'staffSwing', p.swingCount % 2 ? 1 : 1.1);
     this.markCombatPose(this.meta.p.weapon || 'staff');
     const attack = !p.air && p.walkT > 0 ? 'runAttack' : 'attack';
     p.heroRig?.play(attack, { once: true, speed: 1.25 * pace.animation, fade: 0.045 });
     if (!timed) this.resolveBasicAttack(swing);
   }
-  resolveBasicAttack({ weapon, dir, growthRank, alternateGrowth, swingCount }) {
+  resolveBasicAttack({ weapon, dir, growthRank, alternateGrowth, swingCount, bowCueOnRelease }) {
     const p = this.player;
     if (weapon !== this.meta.p.weapon) return;
     if (p.souls?.combat?.id === 'thorn' && (this._thornSoulCd || 0) <= this.time) {
@@ -2450,6 +2450,7 @@ export class Game {
       this.fx.burst(p.pos.x, p.y + 0.5, p.pos.z, 10, { c: [0x7ae8ff, 0xffffff], s: 0.12, speed: 4, up: 1, life: 0.35 });
     }
     if (weapon === 'bow') {
+      if (bowCueOnRelease) this.audio.sfx(WEAPON_CUES.bow, swingCount % 2 ? 1 : 1.1);
       p.rangedCommitT = 0.24;
       onBasicHit(this, 'bow');
       const arrow = { speed: 21, mult: p.air ? 1.15 : .85, color: p.air ? 0x8ef0ff : 0xebd69f, size: .09, life: .85, airShot: p.air };
