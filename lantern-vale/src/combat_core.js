@@ -36,6 +36,29 @@ function clamp(v, lo, hi) {
   return Math.max(lo, Math.min(hi, v));
 }
 
+const INPUT_PRIORITY = { attack: 1, skill: 2, roll: 3 };
+
+export function queueCombatInput(pending, kind, slot) {
+  if (pending && INPUT_PRIORITY[pending.kind] > INPUT_PRIORITY[kind]) return pending;
+  return { kind, slot, t: INPUT_BUFFER_WINDOW };
+}
+
+export function ageCombatInput(pending, dt) {
+  if (!pending) return null;
+  const t = pending.t - dt;
+  return t > 0 ? { ...pending, t } : null;
+}
+
+export function canRunCombatInput(player, kind, slot) {
+  const { inputBuf, cds, roll, air, climbing, skillCds } = player;
+  if (inputBuf && INPUT_PRIORITY[inputBuf.kind] > INPUT_PRIORITY[kind]) return false;
+  if (roll > 0) return false;
+  if (kind === 'roll') return cds.roll <= 0 && !air && !climbing;
+  if (cds.action > 0) return false;
+  if (kind === 'attack') return cds.atk <= 0;
+  return (skillCds[slot] || 0) <= 0;
+}
+
 export class ActionStateMachine {
   constructor(timelines = DEFAULT_TIMELINES) {
     this.timelines = timelines;

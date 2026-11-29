@@ -35,6 +35,25 @@ const src = f => pathToFileURL(path.join(__dirname, '..', 'src', f)).href;
   assert.equal(fsm.state, ACTION_STATES.IDLE);
   assert.equal(fsm.invulnerable, false);
 
+  const { queueCombatInput, ageCombatInput, canRunCombatInput, INPUT_BUFFER_WINDOW } = core;
+  const player = { inputBuf: null, cds: { atk: 0, action: 0, roll: 0 }, roll: 0, skillCds: [0, 0.125] };
+  const skill = queueCombatInput(null, 'skill', 1);
+  player.inputBuf = queueCombatInput(skill, 'attack');
+  assert.strictEqual(player.inputBuf, skill, 'Held attacks do not renew or replace the skill');
+  assert.equal(skill.t, INPUT_BUFFER_WINDOW);
+  assert.equal(ageCombatInput(skill, INPUT_BUFFER_WINDOW), null, 'An expired input cannot be replayed');
+  assert.equal(canRunCombatInput(player, 'attack'), false, 'Ready attacks wait for the skill buffer');
+  assert.equal(canRunCombatInput(player, 'skill', 1), false);
+  player.skillCds[1] = 0;
+  player.inputBuf = ageCombatInput(skill, 0.13);
+  assert.equal(canRunCombatInput(player, 'skill', 1), true, '130ms is within the locked buffer');
+  player.inputBuf = queueCombatInput(player.inputBuf, 'roll');
+  assert.strictEqual(queueCombatInput(player.inputBuf, 'skill', 0), player.inputBuf);
+  assert.equal(canRunCombatInput(player, 'skill', 0), false);
+  assert.equal(canRunCombatInput(player, 'roll'), true);
+  player.air = true;
+  assert.equal(canRunCombatInput(player, 'roll'), false);
+
   // 3. Coyote Time (120ms)
   fsm.tick(0.016, { grounded: true });
   assert.equal(fsm.canCoyoteJump(), true);

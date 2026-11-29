@@ -19,6 +19,53 @@ const { chromium } = require('playwright');
     await page.goto(process.env.LV_GAME_URL || 'http://localhost:8080/');
     await page.locator('#btnQuickStart').click();
     await page.waitForFunction(() => __game.zone === 'town' && __game.state === 'play');
+    const combatBuffer = await page.evaluate(() => {
+      const g = __game, p = g.player;
+      const hotbar = p.hotbar;
+      p.hotbar = []; // Use the standard bolt, independent of the equipped gems.
+      const attempts = [];
+      const playCue = g.audio.sfx.bind(g.audio);
+      g.audio.sfx = (name, ...args) => {
+        if (name === 'bolt' || name === 'roll') attempts.push(name);
+        return playCue(name, ...args);
+      };
+      const step = frames => {
+        for (let i = 0; i < frames; i++) g.update(0.01);
+      };
+      try {
+        p.cds.atk = p.cds.action = 0.125;
+        g.castHotbar(0);
+        g.mouse.l = true;
+        step(1);
+        const retained = p.inputBuf?.kind;
+        step(15);
+        g.mouse.l = false;
+        const skillCues = attempts.splice(0);
+        p.cds.atk = p.cds.action = 0;
+        p.cds.roll = 0.08;
+        p.cds.bolt = 0;
+        g.tryRoll();
+        g.castHotbar(0);
+        const pendingRoll = p.inputBuf?.kind;
+        step(10);
+        const rollCues = attempts.splice(0);
+        p.roll = 0;
+        p.cds.action = 0.18;
+        g.castHotbar(0);
+        step(15);
+        const expired = !p.inputBuf;
+        step(5);
+        return { retained, skillCues, pendingRoll, rollCues, expired, lateCues: attempts };
+      } finally {
+        g.mouse.l = false;
+        g.audio.sfx = playCue;
+        p.hotbar = hotbar;
+      }
+    });
+    assert.deepEqual(combatBuffer, {
+      retained: 'skill', skillCues: ['bolt'], pendingRoll: 'roll', rollCues: ['roll'],
+      expired: true, lateCues: [],
+    });
     const key = await page.evaluate(() => {
       const g = __game;
       g.meta.p.level = 17;

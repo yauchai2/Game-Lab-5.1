@@ -46,7 +46,10 @@ import { makeItem, itemLines, itemScore, RARITY, SLOTS, rollBoons, BOONS, tierIn
 import { activeMountDef, buildMountMesh } from './mounts.js';
 import { rollSoulDrop, activeSouls, soulTier, isMeleeWeapon } from './souls.js';
 import { goalProgress, recordQuestProgress } from './quests.js';
-import { ActionStateMachine, ACTION_STATES, computeOutgoingDamage, computeIncomingDamage } from './combat_core.js';
+import {
+  ActionStateMachine, ACTION_STATES, computeOutgoingDamage, computeIncomingDamage,
+  queueCombatInput, ageCombatInput, canRunCombatInput,
+} from './combat_core.js';
 import { resolveHitJuice, DirectionalShake, computeKnockbackVelocity, stepKnockback } from './game_feel.js';
 import { ensureAtlas, computeAtlasSummary } from './atlas.js';
 import { initParts, resolveHitPart, damagePart, partStatusText } from './parts.js';
@@ -2393,10 +2396,11 @@ export class Game {
   }
   tryAttack() {
     const p = this.player;
-    if (p.cds.atk > 0 || p.cds.action > 0 || p.roll > 0) {
-      if (p.inputBuf?.kind !== 'roll') p.inputBuf = { kind: 'attack', t: 0.12 };
+    if (!canRunCombatInput(p, 'attack')) {
+      p.inputBuf = queueCombatInput(p.inputBuf, 'attack');
       return;
     }
+    p.inputBuf = null;
     const comboSpd = Math.min(18, (this.combo?.count || 0) * 1.2);
     const furySpd = (this.shrineBuffs?.fury || 0) > 0 ? 15 : 0;
     const pace = this.combatPace();
@@ -2720,10 +2724,11 @@ export class Game {
   }
   castHotbar(slotIdx) {
     const p = this.player, sk = p.hotbar?.[slotIdx];
-    if (p.cds.action > 0 || p.roll > 0 || (p.skillCds[slotIdx] || 0) > 0) {
-      if (p.inputBuf?.kind !== 'roll') p.inputBuf = { kind: 'skill', slot: slotIdx, t: 0.12 };
+    if (!canRunCombatInput(p, 'skill', slotIdx)) {
+      p.inputBuf = queueCombatInput(p.inputBuf, 'skill', slotIdx);
       return;
     }
+    p.inputBuf = null;
     if (!sk) {
       if (slotIdx === 0) this.tryBolt();
       else if (slotIdx === 1) this.trySlam();
@@ -3273,8 +3278,8 @@ export class Game {
   tryRoll() {
     const p = this.player;
     if (p.air || p.climbing) return;
-    if (p.cds.roll > 0 || p.roll > 0) {
-      p.inputBuf = { kind: 'roll', t: 0.12 };
+    if (!canRunCombatInput(p, 'roll')) {
+      p.inputBuf = queueCombatInput(p.inputBuf, 'roll');
       return;
     }
     if (!this.ambushTrial && p.stamina < 10) {
@@ -3282,7 +3287,7 @@ export class Game {
       return;
     }
     if (!this.ambushTrial) { p.stamina = Math.max(0, p.stamina - 18 * this.meta.staminaK); p.stamDelay = 0.55; }
-    if (p.inputBuf?.kind === 'roll') p.inputBuf = null;
+    p.inputBuf = null;
     p.fsm?.startAction(ACTION_STATES.ROLL);
     this.audio.sfx('roll');
     this.vfx?.spawnTwirlDash(p.pos.x, p.y, p.pos.z, 'wind');
@@ -4489,23 +4494,20 @@ export class Game {
       if (S.regen) this.heal(S.regen * dt * dimRegen, false);
       if (p.specials.has('mossRegen')) this.heal(S.maxHp * 0.02 * dt * dimRegen, false);
       if (p.healOver > 0) { p.healOver -= dt; this.heal(p.healRate * dt, false); }
+      p.inputBuf = ageCombatInput(p.inputBuf, dt);
       if (!this.ui.invOpen && !this.ui.setOpen && !this.ui.panelOpen && !this.ui.puzzleOpen) {
-        if (p.inputBuf) {
-          p.inputBuf.t -= dt;
-          if (p.inputBuf.t <= 0) {
-            p.inputBuf = null;
-          } else if (p.inputBuf.kind === 'roll' && p.cds.roll <= 0 && p.roll <= 0 && !p.air && !p.climbing) {
-            p.inputBuf = null; this.tryRoll();
-          } else if (p.inputBuf.kind === 'attack' && p.cds.atk <= 0 && p.cds.action <= 0 && p.roll <= 0) {
-            p.inputBuf = null; this.tryAttack();
-          } else if (p.inputBuf.kind === 'skill' && (p.skillCds[p.inputBuf.slot] || 0) <= 0 && p.cds.action <= 0 && p.roll <= 0) {
-            const slot = p.inputBuf.slot; p.inputBuf = null; this.castHotbar(slot);
-          }
+        const pending = p.inputBuf;
+        if (pending && canRunCombatInput(p, pending.kind, pending.slot)) {
+          p.inputBuf = null;
+          if (pending.kind === 'roll') this.tryRoll();
+          else if (pending.kind === 'attack') this.tryAttack();
+          else this.castHotbar(pending.slot);
         }
         if (this.mouse.l) this.tryAttack();
         if (touch?.attack) { this.aimForTouch(); this.tryAttack(); }
         const kb = this.settings?.keybinds;
-        if (this.mouse.r && (this.ambushTrial || !kb || kb.sk0 === 'rmb')) this.castHotbar(0);
+        const anotherSkillQueued = p.inputBuf?.kind === 'skill' && p.inputBuf.slot !== 0;
+        if (this.mouse.r && !anotherSkillQueued && (this.ambushTrial || !kb || kb.sk0 === 'rmb')) this.castHotbar(0);
       }
       // movement (3D: walk, sprint, jump, climb walls, glide) + 🏮 提燈自動巡遊 + 點擊懸停物件自動走近互動
       const mv = this.moveInput();
