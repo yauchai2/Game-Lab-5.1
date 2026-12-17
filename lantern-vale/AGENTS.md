@@ -9,7 +9,7 @@
 
 ## 多 Agent 協作標準作業流程（5-Step Multi-Agent SOP）
 
-為避免跨 Agent 接手時出現分支分歧、殘留未合併檔案、音效回歸、建築浮空或 HUD 遮擋，所有 Agent 必須嚴格遵守以下五步流程：
+為避免跨 Agent 接手時出現分支分歧、殘留未合併檔案、音效回歸、建築浮空或 HUD 遮擋，以下五項為協作及交付要求：
 
 ### Step 1：接手先同步與讀基線（Sync & Baseline First）
 1. 在 repo 根目錄（`development/`）執行 `git fetch origin` 與 `git status`，確認目前分支與遠端 `origin/main` 是否一致；**禁止在未同步遠端或工作區殘留未提交檔案的情況下直接開始改碼**。
@@ -38,7 +38,7 @@ node build.mjs && npm run gate
 
 ### Step 5：原子化交接與乾淨推送（Atomic Handoff）
 1. 改完 `src/` 後必須重新執行 `node build.mjs` 更新 `game/index.html`，將原始碼、測試、`game/index.html`、`EVOLUTION_LOG.md` 與 `HANDOFF.md` 整理成乾淨的 commit。
-2. 推送至 `origin/main`（或明確的單一功能分支），確認 `git status` 乾淨，**嚴禁在 `development/` 留下半合併的 unstaged 檔案**。
+2. 推送 `origin/main` 會觸發 GitHub Pages 公開部署。只有本次已明確批准公開發布，才可推送或合併至 main，或手動觸發部署。其餘交付使用獨立功能分支，推送須在授權範圍內。確認 `git status`，避免在 `development/` 留下半合併的修改，保護他人未提交的工作。
 3. 交付清單需明確附上 commit hash、`npm run gate` 結果、以及尚未驗證的項目。
 
 ---
